@@ -1,0 +1,24 @@
+# Build and dependencies
+/dist
+/.angular
+node_modules/
+npm-debug.log
+/coverage
+/test-results
+/playwright-report
+
+# Secrets and private content never enter the repository
+.env
+.env.*
+!.env.example
+/private
+/supabase/.temp
+/supabase/.branches
+/supabase/functions/.env
+
+# Editors and systems
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db

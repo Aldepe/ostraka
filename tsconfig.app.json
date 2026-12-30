@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": [] },
+  "include": ["src/**/*.ts", "supabase/functions/_shared/game/**/*.ts"],
+  "exclude": ["**/*.spec.ts"]
+}

@@ -56,7 +56,7 @@ export class Breaks extends ErrorHandler {
 function isExpected(error: unknown): boolean {
   if ([NotAllowed, NotIn, NoSignal].some((kind) => error instanceof kind)) return true;
   if (error instanceof DOMException) return ['AbortError', 'TimeoutError'].includes(error.name);
-  // The library for the files says it in its own way.
+  // What is cut when it had already begun to arrive, each phone says it in its own words.
   return error instanceof Error && /failed to fetch|load failed|network/i.test(error.message);
 }
 

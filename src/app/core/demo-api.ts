@@ -143,8 +143,10 @@ export class DemoApi extends Api {
     return Promise.resolve({ code: '00000000', until: Date.now() + 600_000 });
   }
 
-  invite(): Promise<string> {
-    return Promise.resolve('demo');
+  /** It takes a moment, as with a server. */
+  async invite(): Promise<string> {
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    return 'demo';
   }
 
   leave(): Promise<void> {

@@ -110,3 +110,32 @@ test('a video is sent also when the phone saves battery and does not paint it', 
   await page.getByRole('button', { name: 'subir', exact: true }).click();
   await expect(page.getByText('subido', { exact: true })).toBeVisible();
 });
+
+test('a link is copied within the touch that asks for it', async ({ page, phone }) => {
+  await page.evaluate(() => {
+    let isTouched = false;
+    addEventListener(
+      'click',
+      () => {
+        isTouched = true;
+        setTimeout(() => (isTouched = false));
+      },
+      { capture: true },
+    );
+    const keep = async (text: () => Promise<string>) => {
+      if (!isTouched) throw new DOMException('', 'NotAllowedError');
+      document.body.dataset['copied'] = await text();
+    };
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: (text: string) => keep(() => Promise.resolve(text)),
+        write: ([item]: ClipboardItem[]) =>
+          keep(async () => (await item.getType('text/plain')).text()),
+      },
+    });
+  });
+  await phone.page.goto('/#/taller');
+  await page.getByRole('button', { name: 'Ben' }).click();
+  await expect(page.getByRole('button', { name: 'Ben' })).toContainText('copiado');
+  await expect(page.locator('body')).toHaveAttribute('data-copied', /#\/entrar\/demo$/);
+});

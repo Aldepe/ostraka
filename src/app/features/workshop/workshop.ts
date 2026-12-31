@@ -195,9 +195,11 @@ export class Workshop {
     await this.game.restart();
   }
 
+  /** The link comes from the server, and an iPhone only copies what was promised to it within the touch. */
   protected async invite(player: string): Promise<void> {
+    const link = this.door.linkFor(player).then((text) => new Blob([text], { type: 'text/plain' }));
     try {
-      await navigator.clipboard.writeText(await this.door.linkFor(player));
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': link })]);
       this.copied.set(player);
     } catch {
       this.game.tell(BROKEN);

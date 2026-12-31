@@ -26,8 +26,9 @@ export interface Pending {
 const PATIENCE = [3_000, 8_000, 20_000, 60_000];
 
 /**
- * Sends the files one by one and does not lose any: they are kept in the phone until the game has them. On
- * an iPhone nothing is sent with the app closed, so it goes on when it is opened again.
+ * Sends the files one by one and does not lose any: they are kept in the phone until the game has them. One
+ * that does not get through goes behind the others, so it does not keep them waiting. On an iPhone nothing is
+ * sent with the app closed, so it goes on when it is opened again.
  */
 @Injectable({ providedIn: 'root' })
 export class Queue {
@@ -90,21 +91,25 @@ export class Queue {
   private async work(): Promise<void> {
     if (this.isWorking) return;
     this.isWorking = true;
-    try {
-      for (let parcel = this.parcels.at(0); parcel; parcel = this.parcels.at(0)) {
+    /** The last ones, that have just been tried. */
+    let left = 0;
+    while (this.parcels.length > left) {
+      const [parcel] = this.parcels;
+      try {
         await this.send(parcel);
-        this.failures = 0;
+        this.failures = left = 0;
+      } catch (error) {
+        this.show(parcel, null);
+        // Without a session there is nothing to try again until somebody comes in.
+        if (error instanceof NotIn) break;
+        this.parcels = [...this.parcels.filter((one) => one !== parcel), parcel];
+        left++;
       }
-    } catch (error) {
-      const parcel = this.parcels.at(0);
-      if (parcel) this.show(parcel, null);
-      // Without a session there is nothing to try again until somebody comes in.
-      if (!(error instanceof NotIn)) {
-        const wait = PATIENCE[Math.min(this.failures++, PATIENCE.length - 1)];
-        this.timer = setTimeout(() => void this.work(), wait);
-      }
-    } finally {
-      this.isWorking = false;
+    }
+    this.isWorking = false;
+    if (left > 0) {
+      const wait = PATIENCE[Math.min(this.failures++, PATIENCE.length - 1)];
+      this.timer = setTimeout(() => void this.work(), wait);
     }
   }
 

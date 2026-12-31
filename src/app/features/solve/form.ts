@@ -4,7 +4,7 @@ import { Game } from '../../core/game';
 
 /** Several questions that are answered at the same time. */
 @Component({
-  selector: 'app-vote-form',
+  selector: 'app-form',
   template: `
     @for (question of ballot().questions; track question.key) {
       <fieldset>
@@ -85,7 +85,7 @@ import { Game } from '../../core/game';
     }
   `,
 })
-export class VoteForm {
+export class Form {
   protected readonly game = inject(Game);
   readonly ballot = input.required<Ballot>();
   readonly voted = output<Record<string, string>>();

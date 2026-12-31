@@ -1,5 +1,6 @@
 import { ErrorHandler, inject, Injectable, Injector } from '@angular/core';
 import { Api, NotAllowed, NotIn } from './api';
+import { keep, keptList } from './kept';
 import { NoSignal } from './reach';
 
 const KEPT = 'slips';
@@ -19,7 +20,7 @@ export class Slips {
     const what = describe(error, where);
     if (this.said.has(what) || this.said.size >= MOST) return;
     this.said.add(what);
-    keep([...kept(), what].slice(-MOST));
+    keep(KEPT, [...keptList(KEPT), what].slice(-MOST));
     void this.send();
   }
 
@@ -28,9 +29,9 @@ export class Slips {
     if (this.isSending || !this.api.isIn()) return;
     this.isSending = true;
     try {
-      for (let [what] = kept(); what; [what] = kept()) {
+      for (let [what] = keptList(KEPT); what; [what] = keptList(KEPT)) {
         await this.api.slip({ what, build: build(), phone: navigator.userAgent.slice(0, 300) });
-        keep(kept().slice(1));
+        keep(KEPT, keptList(KEPT).slice(1));
       }
     } catch {
       // The next time.
@@ -78,21 +79,3 @@ const build = () =>
   /main-(\w+)\.js/
     .exec(document.querySelector<HTMLScriptElement>('script[src*="main"]')?.src ?? '')
     ?.at(1) ?? '';
-
-function kept(): string[] {
-  try {
-    const list: unknown = JSON.parse(localStorage.getItem(KEPT) ?? '[]');
-    return Array.isArray(list) ? list.filter((one) => typeof one === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function keep(list: string[]): void {
-  try {
-    if (list.length === 0) localStorage.removeItem(KEPT);
-    else localStorage.setItem(KEPT, JSON.stringify(list));
-  } catch {
-    // Without a store it is lost, and nothing else.
-  }
-}

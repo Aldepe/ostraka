@@ -8,6 +8,7 @@ import {
   type View,
 } from '@game/view';
 import { Api, NotAllowed, NotIn, type Ready, type Size } from './api';
+import { keep, kept, keptList } from './kept';
 import { missing, oneMore, type Presses } from './presses';
 import { Queue } from './queue';
 import { Slips } from './slips';
@@ -244,28 +245,6 @@ export class Game {
     keep(LAST, null);
     keep(READ, []);
   }
-}
-
-function keep(name: string, value: unknown): void {
-  try {
-    if (value === null) localStorage.removeItem(name);
-    else localStorage.setItem(name, JSON.stringify(value));
-  } catch {
-    // Without a store it is only asked for again next time.
-  }
-}
-
-function kept(name: string): unknown {
-  try {
-    return JSON.parse(localStorage.getItem(name) ?? 'null');
-  } catch {
-    return null;
-  }
-}
-
-function keptList(name: string): string[] {
-  const list = kept(name);
-  return Array.isArray(list) ? list.filter((one) => typeof one === 'string') : [];
 }
 
 function keptPresses(): Presses | null {

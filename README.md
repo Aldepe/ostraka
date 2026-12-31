@@ -62,7 +62,7 @@ There are three workflows ready to publish, off until somebody writes their vari
 
 | Workflow    | What it does                                                                        | It needs                                                                               |
 | ----------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `rehearsal` | The app of the rehearsal, in GitHub Pages                                           | The variable `REHEARSAL` with a `yes`                                                  |
+| `rehearsal` | What is in `develop`, with the server of the rehearsal, in GitHub Pages             | The variable `REHEARSAL` with a `yes`                                                  |
 | `publish`   | The version of a tag, in Cloudflare. It goes back by itself if the quick look fails | `WEB_URL`, `SERVER_URL`, `CLOUDFLARE_ACCOUNT_ID` and the secret `CLOUDFLARE_API_TOKEN` |
 | `rollback`  | The version before, by hand                                                         | The same                                                                               |
 

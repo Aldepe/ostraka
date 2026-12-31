@@ -1,9 +1,10 @@
-# Publishes the app of the rehearsal in GitHub Pages, to try it in real phones without touching the real game.
+# Publishes what is in develop in GitHub Pages, with the server of the rehearsal: it is tried in real phones
+# without touching the real game.
 name: Rehearsal
 
 on:
   push:
-    branches: [main]
+    branches: [develop]
   workflow_dispatch:
 
 permissions:

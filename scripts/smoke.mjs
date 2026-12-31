@@ -8,11 +8,8 @@ const check = (what, isRight) => {
 const page = await fetch(url);
 const html = await page.text();
 check('the page opens', page.ok && html.includes('<app-root'));
-// The rehearsal is in the pages of GitHub, and there nobody can choose the headers.
-if (!new URL(url).host.endsWith('.github.io')) {
-  check('it is not in the search engines', page.headers.get('X-Robots-Tag')?.includes('noindex'));
-  check('it has its security headers', page.headers.has('Content-Security-Policy'));
-}
+check('it is not in the search engines', html.includes('content="noindex"'));
+check('it says what it can load', html.includes('Content-Security-Policy'));
 const [script] = html.match(/main-[\w-]+\.js/) ?? [];
 check('the program is there', script && (await fetch(new URL(script, url))).ok);
 check('it opens without coverage', (await fetch(new URL('ngsw.json', url))).ok);

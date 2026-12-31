@@ -362,14 +362,6 @@ const PROPS: Record<string, (into: SVGGElement) => void> = {
     node('rect', { x: -10, y: 7, width: 20, height: 17, fill: INK }, g);
     node('path', { d: 'M-10,12H10M-10,15H10', stroke: CLAY, 'stroke-width': 1.1 }, g);
   },
-  /** An open hand, as large as if it were in front of the camera. */
-  palm: (g) => {
-    const lines = 'M0,1V9M-5,4L-9,-1M-4,8L-7,16M-1.4,9L-2,19M1.6,9L3,18.500M4.200,8L8,15';
-    const shape = { fill: 'none', 'stroke-linecap': 'round' };
-    node('path', { d: lines, stroke: CLAY, 'stroke-width': 4.4, ...shape }, g);
-    node('ellipse', { cx: 0, cy: 6, rx: 6, ry: 5.4, fill: INK }, g);
-    node('path', { d: lines, stroke: INK, 'stroke-width': 3, ...shape }, g);
-  },
   phone: (g) => node('rect', { x: -3, y: -2, width: 6, height: 10, rx: 1, fill: INK }, g),
   dagger: (g) =>
     node(
@@ -639,8 +631,6 @@ export class Figure {
         head,
       );
     }
-    if (wear.has('shades'))
-      node('path', { d: 'M-2,-13H7.400L6.200,-9H2.800L2,-11H-2Z', fill: INK, ...edge }, head);
     if (wear.has('glasses'))
       node(
         'path',

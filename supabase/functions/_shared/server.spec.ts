@@ -133,7 +133,7 @@ function open(world = new World()) {
   return { world, deps, server, ask, view };
 }
 
-const photo = (id: string, people: string[] = []) => ({ id, media: 'photo', ext: 'jpg', people });
+const photo = (id: string) => ({ id, media: 'photo', ext: 'jpg' });
 
 describe('who can ask', () => {
   it('is only whoever has a seat', async () => {
@@ -163,6 +163,12 @@ describe('what arrives broken', () => {
     { do: 'upload', id: '12345678', ext: 'exe' },
     { do: 'media', entries: [{ id: '12345678', size: 'huge' }] },
     { do: 'score', entry: '12345678', value: 11 },
+    { do: 'deliver', slot: 'doors/door/ada', entry: { ...photo('12345678'), title: 7 } },
+    {
+      do: 'deliver',
+      slot: 'doors/door/ada',
+      entry: { ...photo('12345678'), title: 'x'.repeat(201) },
+    },
   ])('is refused before touching anything: %j', async (body) => {
     const { server, world } = open();
     expect((await server.handle('u-ada', body)).status).toBe(400);
@@ -224,7 +230,7 @@ describe('the files', () => {
     await table.ask('u-ada', {
       do: 'deliver',
       slot: 'doors/door/ada',
-      entry: photo('ada-door', ['ben']),
+      entry: photo('ada-door'),
     });
     return table;
   }
@@ -247,12 +253,12 @@ describe('the files', () => {
   });
   it('include the picture to copy, once its day has come', async () => {
     const { world, ask: say } = await delivered();
-    expect((await say('u-ben', ask('statue-number-2'))).media).toEqual({
-      'statue-number-2/thumb': 'https://files/statue-number-2.jpg',
-      'statue-number-2/full': 'https://files/statue-number-2.jpg',
+    expect((await say('u-ben', ask('statues-number-2'))).media).toEqual({
+      'statues-number-2/thumb': 'https://files/statues-number-2.jpg',
+      'statues-number-2/full': 'https://files/statues-number-2.jpg',
     });
     world.now = at(1, '12:00');
-    expect((await say('u-ben', ask('statue-number-2'))).media).toEqual({});
+    expect((await say('u-ben', ask('statues-number-2'))).media).toEqual({});
   });
   it('are sent with a leave for each one, and nobody takes the name of another', async () => {
     const { ask, server } = await delivered();
@@ -340,8 +346,10 @@ describe('a copy', () => {
     await ask('u-ada', { do: 'deliver', slot: 'doors/door/ada', entry: photo('ada-door') });
     const { copy } = await ask('u-ada', { do: 'export' });
     expect(Object.keys(copy?.files ?? {})).toEqual([
-      'statue-number-1.jpg',
-      'statue-number-2.jpg',
+      'together-number-1.jpg',
+      'statues-number-1.jpg',
+      'together-number-2.jpg',
+      'statues-number-2.jpg',
       'ada-door.jpg',
       'ada-door.thumb.jpg',
     ]);
@@ -375,10 +383,11 @@ describe('filling a game', () => {
     const { status, body } = await fill({ secret: KEY, content, seal: null }, deps);
     expect(status).toBe(200);
     // Whoever fills it can also send the pictures that have to be copied.
-    expect(body.tickets).toEqual([
-      { path: 'statue-number-1.jpg', ticket: 'ticket-statue-number-1.jpg' },
-      { path: 'statue-number-2.jpg', ticket: 'ticket-statue-number-2.jpg' },
-    ]);
+    expect(body.tickets).toHaveLength(4);
+    expect(body.tickets?.[0]).toEqual({
+      path: 'together-number-1.jpg',
+      ticket: 'ticket-together-number-1.jpg',
+    });
     expect(world.content.title).toBe('ANOTHER');
     expect((await fill({ secret: KEY, content, seal: null }, deps)).status).toBe(404);
   });
@@ -405,6 +414,8 @@ describe('the workshop', () => {
     const { view } = open();
     expect((await view('u-ben')).workshop).toBeNull();
     expect((await view('u-ada')).workshop?.length).toBeGreaterThan(5);
+    // The ones of every day are not there: nobody needs to move them.
+    expect((await view('u-ada')).workshop?.map((job) => job.id)).not.toContain('statues1');
   });
   it('sends a challenge to another day', async () => {
     const { ask, view } = open();

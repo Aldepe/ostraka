@@ -17,6 +17,7 @@ type Fields = Record<string, unknown>;
 
 const ID = /^[\w-]{8,64}$/;
 const NAME = /^[\w-]{1,40}$/;
+const LONGEST_TITLE = 200;
 const SLOT = /^[\w-]{1,40}(\/[\w-]{1,40}){1,2}$/;
 const TIME = /^([01]\d|2\d):[0-5]\d$/;
 
@@ -82,16 +83,16 @@ function readAction(body: Fields): Action | null {
     case 'deliver': {
       const { slot, entry } = body;
       if (!matches(slot, SLOT) || !isFields(entry)) return null;
-      const { id, media, ext, seconds, people } = entry;
+      const { id, media, ext, seconds, title } = entry;
       if (!matches(id, ID) || !matches(ext, /^(jpg|mp4|mov)$/)) return null;
       if (media !== 'photo' && media !== 'video') return null;
       if (seconds !== undefined && !isWhole(seconds, 0, 600)) return null;
-      if (!Array.isArray(people) || people.length > 10) return null;
-      if (!people.every((one: unknown): one is string => matches(one, NAME))) return null;
+      if (title !== undefined && (typeof title !== 'string' || title.length > LONGEST_TITLE))
+        return null;
       return {
         do: 'deliver',
         slot,
-        entry: { id, media, ext, people, ...(seconds ? { seconds } : {}) },
+        entry: { id, media, ext, ...(seconds ? { seconds } : {}), ...(title ? { title } : {}) },
       };
     }
     case 'remove':

@@ -55,38 +55,9 @@
               },
               "serviceWorker": "ngsw-config.json",
               "define": {
-                "SUPABASE_URL": "\"https://twrksezmtpxqcqhlnfvd.supabase.co\"",
-                "SUPABASE_KEY": "\"sb_publishable_i01rp85lCB0jItfRJW14Cw_6GGqa6jb\""
-              }
-            },
-            "staging": {
-              "budgets": [
-                {
-                  "type": "initial",
-                  "maximumWarning": "750kB",
-                  "maximumError": "900kB"
-                },
-                {
-                  "type": "anyComponentStyle",
-                  "maximumWarning": "6kB",
-                  "maximumError": "10kB"
-                }
-              ],
-              "outputHashing": "all",
-              "optimization": {
-                "scripts": true,
-                "styles": {
-                  "minify": true,
-                  "inlineCritical": false
-                },
-                "fonts": false
-              },
-              "outputPath": "dist/staging",
-              "define": {
                 "SUPABASE_URL": "\"https://wttxdpnbiuuexckcznnd.supabase.co\"",
                 "SUPABASE_KEY": "\"sb_publishable_-AQt4zAHKUr77HOd2Gt6mg_akh38T5u\""
-              },
-              "serviceWorker": "ngsw-config.json"
+              }
             },
             "demo": {
               "browser": "src/main.demo.ts",
@@ -119,9 +90,6 @@
           "configurations": {
             "development": {
               "buildTarget": "ostraka:build:development"
-            },
-            "staging": {
-              "buildTarget": "ostraka:build:staging"
             }
           },
           "defaultConfiguration": "development"

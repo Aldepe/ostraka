@@ -54,6 +54,8 @@ export abstract class Api {
   /** Only in a rehearsal. */
   abstract setClock(day: number, time: string): Promise<View>;
   abstract restart(): Promise<View>;
+  /** The rehearsal ends, and from then on the clock is the one of the wall. */
+  abstract begin(): Promise<View>;
 }
 
 /** The server understood what was asked and the rules do not allow it. */

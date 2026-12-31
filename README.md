@@ -57,18 +57,19 @@ The demo has controls to change of person and of day, and it does not need a ser
 3. Write a game with the types of `content.ts` and check it with `npm run fill -- check --content file.mjs`.
 4. Follow `scripts/fill.mjs` to make the personal links and send the content, with the pictures that have to be copied.
 5. Start its clock, so that the phones are told what opens: `select game.wind('https://….supabase.co/functions/v1/game');`
-6. Write the address and the publishable key of the project in the configuration of `angular.json`, build and serve `dist` from any static host.
+6. Write the address and the publishable key of the project in the configuration of `angular.json`.
+7. Turn on GitHub Pages, from GitHub Actions, and write in the variables of the repository `WEB_URL`, with the address of the app, and `SERVER_URL`, with the one of the project. What reaches `main` is published there.
+
+A game can start as a rehearsal: the host moves its clock and what is sealed stays closed. When everybody has tried it, the workshop has a button to end it. The game is emptied, and from then on the clock is the one of the wall.
 
 To keep a copy of a game, `npm run copy` brings to the computer what has happened and every file, and `npm run fill -- send … --state` goes back to it.
 
-There are four workflows, off until somebody writes their variables in the repository:
+Besides the tests there are two workflows, and they do nothing until those two variables are written:
 
-| Workflow    | What it does                                                                         | It needs                                                                               |
-| ----------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| `rehearsal` | What is in `develop`, with the server of the rehearsal, in GitHub Pages              | The variable `REHEARSAL` with a `yes`                                                  |
-| `publish`   | The version of a tag, in Cloudflare. It goes back by itself if the quick look fails  | `WEB_URL`, `SERVER_URL`, `CLOUDFLARE_ACCOUNT_ID` and the secret `CLOUDFLARE_API_TOKEN` |
-| `rollback`  | The version before, by hand                                                          | The same                                                                               |
-| `watch`     | Looks at it every twenty minutes during the trip, and writes when it does not answer | `WEB_URL` and `SERVER_URL`                                                             |
+| Workflow  | What it does                                                                         |
+| --------- | ------------------------------------------------------------------------------------ |
+| `publish` | Publishes what reaches `main`. By hand, any older version: that is how to go back    |
+| `watch`   | Looks at it every twenty minutes during the trip, and writes when it does not answer |
 
 What breaks in the phones and in the server is written down in the table `game.slips`, and the host is told: `select * from game.slips order by at desc`.
 

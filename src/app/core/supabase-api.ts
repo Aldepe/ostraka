@@ -84,6 +84,10 @@ export class SupabaseApi extends Api {
     return this.look({ do: 'restart' });
   }
 
+  begin(): Promise<View> {
+    return this.look({ do: 'begin' });
+  }
+
   async media({ id, media }: Pick<EntryView, 'id' | 'media'>, size: Size): Promise<string> {
     // A video is played from where it is, because it can be large and it is seen in pieces.
     if (media === 'video' && size === 'full') return this.sign(id, size);

@@ -41,6 +41,8 @@ export interface View {
   workshop: Job[] | null;
   /** The host of a rehearsal can move its clock. */
   rehearsal?: boolean;
+  /** It changes when the game starts again, so that a phone does not take it for the one that it knew. */
+  edition?: number;
   /** Where the phone hears that something has changed. */
   channel?: string;
   /** What a phone has to know to be told things while it is not looking. */

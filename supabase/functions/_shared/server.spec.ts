@@ -35,6 +35,7 @@ class World implements Table, Store, Accounts {
   ]);
   readonly links = new Map<string, { player: string | null; until: number }>();
   readonly removed: string[] = [];
+  edition = 1;
   reads = 0;
   contents = 0;
   /** Runs just before the next write, as another phone would. */
@@ -49,13 +50,13 @@ class World implements Table, Store, Accounts {
     this.reads++;
     const player = this.users.get(user);
     if (!player) return null;
-    const isKnown = known?.game === 'g' && known.edition === 1;
+    const isKnown = known?.game === 'g' && known.edition === this.edition;
     if (!isKnown) this.contents++;
     return {
       game: 'g',
       player,
       version: this.version,
-      edition: 1,
+      edition: this.edition,
       content: isKnown ? null : this.content,
       seal: isKnown ? null : this.key,
       bell: isKnown ? null : this.bellKept,
@@ -127,6 +128,12 @@ class World implements Table, Store, Accounts {
   async restart() {
     this.state = {};
     this.version++;
+    this.edition++;
+  }
+  async begin() {
+    await this.restart();
+    this.rehearsal = false;
+    this.now = at(1, '07:00');
   }
   async sign(paths: string[]) {
     return Object.fromEntries(paths.map((path) => [path, `https://files/${path}`]));
@@ -337,12 +344,12 @@ describe('the files', () => {
     expect(world.state.gone).toEqual([]);
   });
   // Afterwards nobody would know that they are there.
-  it('are taken away when a rehearsal starts again', async () => {
+  it.each(['restart', 'begin'])('are taken away with everything else: %s', async (what) => {
     const { world, ask } = await delivered();
     world.rehearsal = true;
-    await ask('u-ada', { do: 'restart' });
+    await ask('u-ada', { do: what });
     expect(world.removed).toEqual(['ada-door.jpg', 'ada-door.thumb.jpg']);
-    expect(world.state.entries).toEqual({});
+    expect(world.state.entries ?? {}).toEqual({});
   });
   it('are removed later when the store is down', async () => {
     const { world, ask } = await delivered();
@@ -500,6 +507,25 @@ describe('a rehearsal', () => {
     expect(view).toMatchObject({ current: 3, rehearsal: true });
     expect((await ask('u-ada', { do: 'restart' })).view?.counter?.total).toBe(0);
   });
+  it('is told apart from the one before when it starts again', async () => {
+    const { world, ask } = open();
+    world.rehearsal = true;
+    const before = await ask('u-ada', { do: 'view' });
+    const after = await ask('u-ada', { do: 'restart' });
+    expect(after.view?.edition).not.toBe(before.view?.edition);
+  });
+  it('ends when the host says so, and then the trip waits for its day', async () => {
+    const { world, ask } = open();
+    world.rehearsal = true;
+    await ask('u-ada', { do: 'clock', day: 3, time: '12:00' });
+    expect(await ask('u-ben', { do: 'begin' })).toEqual({ refused: 'only_host' });
+    expect((await ask('u-ada', { do: 'begin' })).view).toMatchObject({
+      current: 0,
+      rehearsal: false,
+    });
+    for (const more of [{ do: 'begin' }, { do: 'restart' }, { do: 'clock', day: 3, time: '12:00' }])
+      expect(await ask('u-ada', more)).toEqual({ refused: 'closed' });
+  });
   it('is not the real trip, where nobody moves anything', async () => {
     const { ask } = open();
     expect(await ask('u-ada', { do: 'clock', day: 3, time: '12:00' })).toEqual({
@@ -510,7 +536,8 @@ describe('a rehearsal', () => {
 });
 
 describe('what is sealed', () => {
-  it('is opened only here', async () => {
+  /** The fourth day, at noon. */
+  async function locked() {
     const world = new World();
     world.key = btoa('0123456789abcdef0123456789abcdef');
     world.content = structuredClone(sample);
@@ -518,10 +545,25 @@ describe('what is sealed', () => {
     const { deal, slots, papers, vote, ...rest } = stage.challenges[0];
     stage.challenges[0] = { ...rest, sealed: await seal({ deal, slots, papers, vote }, world.key) };
     world.now = at(4, '12:00');
-    const { view } = open(world);
+    return { world, ...open(world) };
+  }
+
+  it('is opened only here', async () => {
+    const { view } = await locked();
     const [story] = (await view('u-ada')).stages[3].challenges;
     expect(story.state).toBe('open');
     expect(story.card?.name).toBeTruthy();
+  });
+
+  // Somebody who moves the clock to see how the app works would spoil it.
+  it('stays closed in a rehearsal, and opens when the rehearsal has ended', async () => {
+    const { world, ask, view } = await locked();
+    world.rehearsal = true;
+    const [story] = (await view('u-ada')).stages[3].challenges;
+    expect(story).toMatchObject({ state: 'sealed', card: null, slots: [], papers: [] });
+    await ask('u-ada', { do: 'begin' });
+    world.now = at(4, '12:00');
+    expect((await view('u-ada')).stages[3].challenges[0].state).toBe('open');
   });
 });
 

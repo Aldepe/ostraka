@@ -132,6 +132,10 @@ export class DemoApi extends Api {
     return this.view();
   }
 
+  begin(): Promise<View> {
+    return this.restart();
+  }
+
   setClock(day: number, time: string): Promise<View> {
     this.setNow(this.at(day, time));
     return this.view();

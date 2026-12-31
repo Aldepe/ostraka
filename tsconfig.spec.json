@@ -1,5 +1,11 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "types": ["vitest/globals"] },
-  "include": ["src/**/*.d.ts", "src/**/*.spec.ts", "supabase/functions/_shared/game/**/*.spec.ts"]
+  "include": [
+    "src/**/*.d.ts",
+    "src/**/*.spec.ts",
+    "supabase/functions/_shared/**/*.ts",
+    "e2e/**/*.ts",
+    "*.config.ts"
+  ]
 }

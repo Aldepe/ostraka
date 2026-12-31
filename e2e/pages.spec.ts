@@ -34,6 +34,9 @@ for (const [path, day, moment] of PAGES) {
     await phone.control(day);
     if (moment) await phone.control(moment);
     await page.goto(`/#/${path}`);
+    // The one before has a band and a heading too, so what is looked at could be that one.
+    if (path) await expect(page.locator('app-home')).toHaveCount(0);
+    await expect(page.locator('h1').first()).toBeAttached();
     await expect(page.locator('main app-band').first()).toBeVisible();
     for (const width of [320, 393, 430]) {
       await page.setViewportSize({ width, height: 852 });

@@ -1,6 +1,10 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Api } from './api';
 import { Game } from './game';
+import { keep, kept } from './kept';
+
+/** Where this phone keeps the address of its line, until somebody turns it off. */
+const LINE = 'line';
 
 /** Away is where nothing can be told: on an iPhone, everywhere but in the app of the home screen. */
 export type BellState = 'away' | 'blocked' | 'off' | 'on';
@@ -10,7 +14,9 @@ export type BellState = 'away' | 'blocked' | 'off' | 'on';
 export class Bell {
   private readonly api = inject(Api);
   private readonly game = inject(Game);
-  private readonly kept = signal<PushSubscription | null>(null);
+  /** With the push service of its browser, that is the one that wakes the phone up. */
+  private readonly line = signal<PushSubscription | null>(null);
+  private readonly isLost = signal(false);
   readonly state = signal<BellState>('away');
 
   constructor() {
@@ -21,8 +27,14 @@ export class Bell {
     // The server may have forgotten this phone, or somebody else may have it now, so it is said each time.
     const me = computed(() => this.game.view()?.me);
     effect(() => {
-      const [player, kept] = [me(), this.kept()];
-      if (player && kept) untracked(() => void this.say(kept).catch(() => undefined));
+      const [player, line] = [me(), this.line()];
+      if (player && line) untracked(() => void this.say(line).catch(() => undefined));
+    });
+    effect(() => {
+      const key = this.game.view()?.bell;
+      if (!key || !this.isLost()) return;
+      this.isLost.set(false);
+      untracked(() => void this.listen(key).catch(() => undefined));
     });
   }
 
@@ -36,43 +48,56 @@ export class Bell {
       return;
     }
     try {
-      const { pushManager } = await navigator.serviceWorker.ready;
-      const kept = await listen(pushManager, bytesOf(key));
-      await this.say(kept);
-      this.kept.set(kept);
-      this.state.set('on');
+      await this.listen(key);
     } catch (error) {
       this.game.failed(error, 'bell');
     }
   }
 
   async stop(): Promise<void> {
-    const kept = this.kept();
-    this.kept.set(null);
+    const line = this.line();
+    keep(LINE, null);
+    this.line.set(null);
     this.state.set('off');
-    await kept?.unsubscribe();
-    if (kept) await this.api.quiet(kept.endpoint).catch(() => undefined);
+    await line?.unsubscribe();
+    if (line) await this.api.quiet(line.endpoint).catch(() => undefined);
   }
 
   /** How it was left the last time. */
   private async look(): Promise<void> {
     const registration = await navigator.serviceWorker.getRegistration();
-    const kept = (await registration?.pushManager.getSubscription()) ?? null;
+    const line = (await registration?.pushManager.getSubscription()) ?? null;
     const { permission } = Notification;
     if (permission === 'denied') this.state.set('blocked');
-    else if (permission === 'granted' && kept) {
-      this.kept.set(kept);
+    else if (permission === 'granted' && line) {
+      this.line.set(line);
       this.state.set('on');
-    } else this.state.set('off');
+    } else {
+      this.state.set('off');
+      // An iPhone may lose it by itself. The permission is still there, so nobody has to be asked again.
+      this.isLost.set(permission === 'granted' && kept(LINE) !== null);
+    }
   }
 
-  private say(kept: PushSubscription): Promise<void> {
-    const { p256dh = '', auth = '' } = kept.toJSON().keys ?? {};
-    return this.api.hear({ address: kept.endpoint, keys: { p256dh, auth } });
+  private async listen(key: string): Promise<void> {
+    const { pushManager } = await navigator.serviceWorker.ready;
+    const line = await subscribe(pushManager, bytesOf(key));
+    await this.say(line);
+    this.line.set(line);
+    this.state.set('on');
+  }
+
+  private async say(line: PushSubscription): Promise<void> {
+    const { p256dh = '', auth = '' } = line.toJSON().keys ?? {};
+    await this.api.hear({ address: line.endpoint, keys: { p256dh, auth } });
+    const before = kept(LINE);
+    keep(LINE, line.endpoint);
+    // The one that was lost may still be alive, and then everything would arrive twice.
+    if (typeof before === 'string' && before !== line.endpoint) await this.api.quiet(before);
   }
 }
 
-async function listen(manager: PushManager, key: Uint8Array<ArrayBuffer>) {
+async function subscribe(manager: PushManager, key: Uint8Array<ArrayBuffer>) {
   const how = { userVisibleOnly: true, applicationServerKey: key };
   try {
     return await manager.subscribe(how);

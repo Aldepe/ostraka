@@ -16,7 +16,7 @@ This repository is public and the game is a secret. Nothing about the real chall
 git config core.hooksPath .githooks
 ```
 
-It needs the list of private words, in `../ostraka-privado/palabras.txt` or in the variable `OSTRAKA_WORDS`.
+It needs the list of private words, in `../ostraka-privado/palabras.txt` or, in base64, in the variable `OSTRAKA_WORDS`.
 
 ## Before asking for a merge
 

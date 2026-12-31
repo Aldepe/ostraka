@@ -20,6 +20,11 @@ const HEADERS = {
   'X-Content-Type-Options': 'nosniff',
 };
 
+const DAY = {
+  'Content-Type': 'text/calendar; charset=utf-8',
+  'Content-Disposition': 'inline; filename="ostraka.ics"',
+};
+
 const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}') as Record<string, string>;
 const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', keys['default'], {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -68,6 +73,8 @@ const deps: Deps = {
     forget: (address) => call('game_forget', { place: address }),
     tell: (game, news) => call<(Phone & { player: string })[]>('game_tell', { which: game, news }),
     awake: () => call<Omit<Seat, 'player'>[]>('game_awake', {}),
+    slip: (game, player, { what, build, phone }) =>
+      call('game_slip', { which: game, who: player, what, build, phone }),
   },
   store: {
     async sign(paths) {
@@ -143,6 +150,12 @@ Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: HEADERS });
   // For whoever watches from outside. It goes to the database, so it also keeps the project awake.
   if (request.method === 'GET') {
+    // The calendar of a phone asks for this one, and it does not know who is playing: the note says it all.
+    const note = new URL(request.url).searchParams.get('note');
+    if (note !== null) {
+      const day = await server.calendar(note).catch(() => null);
+      return new Response(day ?? '', { status: day ? 200 : 404, headers: { ...HEADERS, ...DAY } });
+    }
     const isUp = await call<boolean>('game_pulse', {}).catch(() => false);
     // It is also what the clock of the database calls every few minutes, to tell what has just opened.
     if (isUp && Date.now() - lookedAt > REST) {
@@ -162,8 +175,11 @@ Deno.serve(async (request) => {
     if (error instanceof Error && error.message.includes('too_many')) {
       return new Response('{"problem":"too_many"}', { status: 429, headers: HEADERS });
     }
-    // The reason stays in the log of the server. The phone only needs to know that it has to try again.
-    console.error(error instanceof Error ? (error.stack ?? error.message) : error);
+    // The reason stays here. The phone only needs to know that it has to try again. The log of the server
+    // forgets in a day, so it is also written down.
+    const what = error instanceof Error ? (error.stack ?? error.message) : String(error);
+    console.error(what);
+    deps.later(deps.table.slip(null, null, { what: what.slice(0, 2000), build: '', phone: '' }));
     return new Response('{}', { status: 500, headers: HEADERS });
   }
 });

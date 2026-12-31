@@ -3,6 +3,7 @@ import type { Content } from './game/content.ts';
 import type { Phone } from './game/phone.ts';
 import { sample } from './game/sample.ts';
 import type { State } from './game/state.ts';
+import type { View } from './game/view.ts';
 import { seal } from './seal.ts';
 import {
   enter,
@@ -42,6 +43,7 @@ class World implements Table, Store, Accounts {
   bellKept: string | null = null;
   phones: (Phone & { player: string })[] = [];
   readonly told = new Set<string>();
+  readonly slips: { player: string | null; what: string }[] = [];
 
   async read(user: string, known: { game: string; edition: number } | null): Promise<Seat | null> {
     this.reads++;
@@ -97,6 +99,9 @@ class World implements Table, Store, Accounts {
     const isNew = !this.phones.some((one) => one.address === phone.address);
     if (isNew) this.phones.push({ ...phone, player });
     return isNew;
+  }
+  async slip(_game: string | null, player: string | null, { what }: { what: string }) {
+    this.slips.push({ player, what });
   }
   async forget(address: string) {
     this.phones = this.phones.filter((phone) => phone.address !== address);
@@ -666,5 +671,88 @@ describe('the notices', () => {
     const { ask, world } = open();
     await ask('u-ada', { do: 'bell', phone: { ...phoneOf('ada'), address } });
     expect(world.phones).toHaveLength(1);
+  });
+});
+
+describe('a letter that is closed for a year', () => {
+  const letter = (who: string) => ({
+    do: 'deliver',
+    slot: `letter/letter/${who}`,
+    entry: { id: `${who}-letter`, media: 'video', ext: 'mp4' },
+  });
+  async function written() {
+    const table = open();
+    table.world.state = { skipped: ['parcel'] };
+    table.world.now = at(5, '12:00');
+    await table.ask('u-ada', letter('ada'));
+    return table;
+  }
+  const notesOf = (view: View) =>
+    view.stages.flatMap((stage) =>
+      stage.challenges.flatMap((one) => one.slots.flatMap((slot) => slot.note ?? [])),
+    );
+
+  it('gives its day for the calendar, only to whoever has written it', async () => {
+    const { view, server } = await written();
+    const [note, ...more] = notesOf(await view('u-ada'));
+    expect(more).toEqual([]);
+    expect(await server.calendar(note)).toContain('SUMMARY:the letter: ya se puede abrir');
+    expect(await server.calendar(note)).toContain('DTSTART:20280301T120000');
+    expect(notesOf(await view('u-ben'))).toEqual([]);
+  });
+
+  it('is read by a server that has just started, and nothing else is', async () => {
+    const { world, view } = await written();
+    const [note] = notesOf(await view('u-ada'));
+    const another = open(world).server;
+    expect(await another.calendar(note)).toContain('BEGIN:VCALENDAR');
+    expect(await another.calendar(`${note}x`)).toBeNull();
+    expect(await another.calendar('eyJ0aXRsZSI6IlgifQ.AAAA')).toBeNull();
+  });
+});
+
+describe('what breaks in a phone', () => {
+  const PHONE = {
+    address: 'https://web.push.apple.com/host',
+    keys: { p256dh: `B${'a'.repeat(86)}`, auth: 'a'.repeat(22) },
+  };
+  const slip = (what: string) => ({ do: 'slip', slip: { what, build: 'ABC123', phone: 'iPhone' } });
+
+  it('is noted, and the host is told once a day of each thing', async () => {
+    const { world, ask, heard } = open();
+    await ask('u-ada', { do: 'bell', phone: PHONE });
+    await heard();
+    await ask('u-ben', slip('queue: The store said 400.\nat x'));
+    await ask('u-cleo', slip('queue: The store said 413.\nat y'));
+    expect(await heard()).toEqual([
+      {
+        address: PHONE.address,
+        title: 'algo se ha roto',
+        body: 'en el móvil de Ben. queue: The store said 400.',
+      },
+    ]);
+    await ask('u-ben', slip('page: x is not a function'));
+    expect(await heard()).toHaveLength(1);
+    expect(world.slips.map((one) => one.player)).toEqual(['ben', 'cleo', 'ben']);
+  });
+
+  it('is not told to the one who has seen it break', async () => {
+    const { world, ask, heard } = open();
+    await ask('u-ada', { do: 'bell', phone: PHONE });
+    await heard();
+    await ask('u-ada', slip('page: x is not a function'));
+    expect(await heard()).toEqual([]);
+    expect(world.slips).toHaveLength(1);
+  });
+
+  it.each([
+    { do: 'slip' },
+    { do: 'slip', slip: { what: '', build: '', phone: '' } },
+    { do: 'slip', slip: { what: 'x'.repeat(2001), build: '', phone: '' } },
+    { do: 'slip', slip: { what: 7, build: '', phone: '' } },
+  ])('is refused when it is not something that the app would send: %#', async (body) => {
+    const { server, world } = open();
+    expect((await server.handle('u-ada', body)).status).toBe(400);
+    expect(world.slips).toEqual([]);
   });
 });

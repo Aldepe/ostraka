@@ -391,10 +391,7 @@ export class Server {
       case 'export': {
         this.onlyHost(content, seat);
         const sealed = (await table.read(user, null))?.content ?? content;
-        const sent = Object.values(before.entries).flatMap((entry) =>
-          Object.values(filesOf(entry)),
-        );
-        const files = await store.sign([...modelsOf(content), ...sent]);
+        const files = await store.sign([...modelsOf(content), ...sentTo(before)]);
         return ok({ copy: { content: sealed, state: before, files } });
       }
 
@@ -416,11 +413,15 @@ export class Server {
         return this.handle(user, { do: 'view' });
       }
 
-      case 'restart':
+      case 'restart': {
         this.onlyHost(content, seat);
         if (!seat.rehearsal) throw new Refused('closed');
+        // Afterwards nobody would know that they are there.
+        const files = [...sentTo(before), ...before.gone];
+        if (files.length > 0) await store.remove(files);
         await table.restart(seat.game);
         return this.handle(user, { do: 'view' });
+      }
     }
   }
 
@@ -441,3 +442,7 @@ export class Server {
     }
   }
 }
+
+/** Every file that the players have sent. */
+const sentTo = ({ entries }: State) =>
+  Object.values(entries).flatMap((entry) => Object.values(filesOf(entry)));

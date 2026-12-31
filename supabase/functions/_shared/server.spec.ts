@@ -336,6 +336,14 @@ describe('the files', () => {
     expect(world.removed).toEqual(['ada-door.jpg', 'ada-door.thumb.jpg']);
     expect(world.state.gone).toEqual([]);
   });
+  // Afterwards nobody would know that they are there.
+  it('are taken away when a rehearsal starts again', async () => {
+    const { world, ask } = await delivered();
+    world.rehearsal = true;
+    await ask('u-ada', { do: 'restart' });
+    expect(world.removed).toEqual(['ada-door.jpg', 'ada-door.thumb.jpg']);
+    expect(world.state.entries).toEqual({});
+  });
   it('are removed later when the store is down', async () => {
     const { world, ask } = await delivered();
     world.brokenStore = true;

@@ -36,6 +36,10 @@ jobs:
       - run: npm run build:demo
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run e2e
+      # The picture of a link is only shown when its address is whole.
+      - run: sed -i "s|content=\"preview.png\"|content=\"${WEB_URL%/}/preview.png\"|" src/index.html
+        env:
+          WEB_URL: ${{ vars.WEB_URL }}
       - run: npm run build
       - name: Publish
         run: npx --yes wrangler@4.177.0 deploy --tag "$GITHUB_REF_NAME" --message "$GITHUB_REF_NAME"

@@ -32,6 +32,9 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      # The picture of a link is only shown when its address is whole. It goes before the build: changing the page
+      # afterwards would break what is kept for no coverage.
+      - run: sed -i "s|content=\"preview.png\"|content=\"https://$GITHUB_REPOSITORY_OWNER.github.io/${GITHUB_REPOSITORY#*/}/preview.png\"|" src/index.html
       # The page hangs from the name of the repository, and what is kept for no coverage has to know it.
       - run: npx ng build --configuration staging --base-href "/${GITHUB_REPOSITORY#*/}/" --output-path dist/pages
       - uses: actions/upload-pages-artifact@v5

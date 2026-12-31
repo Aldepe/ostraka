@@ -1,5 +1,7 @@
 import { expect, test as base, type Page } from '@playwright/test';
 
+type Chosen = string | { name: string; mimeType: string; buffer: Buffer };
+
 /** The demo with the invented game of the tests: Ada is the host and nobody counts Ben. */
 export class Phone {
   constructor(readonly page: Page) {}
@@ -23,12 +25,12 @@ export class Phone {
   }
 
   /** Chooses a file for a slot, as the camera of the phone would leave it. */
-  async choose(slot: string | RegExp): Promise<void> {
+  async choose(slot: string | RegExp, file: Chosen = 'public/icons/180.png'): Promise<void> {
     const [chooser] = await Promise.all([
       this.page.waitForEvent('filechooser'),
       this.page.getByRole('button', { name: slot }).first().click(),
     ]);
-    await chooser.setFiles('public/icons/180.png');
+    await chooser.setFiles(file);
   }
 
   /** Goes in by one of the buttons of the menu. */

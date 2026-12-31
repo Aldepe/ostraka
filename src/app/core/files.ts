@@ -6,6 +6,10 @@ const THUMB = 640;
 export const HEAVIEST = 50 * 1024 * 1024;
 /** People do not stop recording at the exact second. */
 const GRACE = 5;
+/** What each thing of a video is waited for. */
+const PATIENCE = 3_000;
+/** The side of the small copy that says whether there is something painted. */
+const SAMPLE = 12;
 
 export type Trouble = 'too_heavy' | 'too_long' | 'unreadable';
 
@@ -17,21 +21,29 @@ export class BadFile extends Error {
 
 /** Reduces a picture. Drawing it again also takes away where it was taken. */
 export async function readPhoto(file: Blob): Promise<Ready> {
-  let image: ImageBitmap;
+  const address = URL.createObjectURL(file);
   try {
-    image = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  } catch {
-    throw new BadFile('unreadable');
+    // As the image of a page: every iPhone opens those, and leaves upright what was taken upright.
+    const image = new Image();
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new BadFile('unreadable'));
+      image.src = address;
+    });
+    const [full, thumb] = await Promise.all([
+      shrink(image, image.naturalWidth, image.naturalHeight, LONGEST, 0.82),
+      shrink(image, image.naturalWidth, image.naturalHeight, THUMB, 0.74),
+    ]);
+    return { id: crypto.randomUUID(), media: 'photo', ext: 'jpg', file: full, thumb };
+  } finally {
+    URL.revokeObjectURL(address);
   }
-  const [full, thumb] = await Promise.all([
-    shrink(image, image.width, image.height, LONGEST, 0.82),
-    shrink(image, image.width, image.height, THUMB, 0.74),
-  ]);
-  image.close();
-  return { id: crypto.randomUUID(), media: 'photo', ext: 'jpg', file: full, thumb };
 }
 
-/** Checks a video and takes a picture of it. The video itself is not touched: every phone here can play it. */
+/**
+ * Checks a video and takes a picture of it. The video itself is not touched: every phone here can play it. A
+ * phone that saves battery may not paint it: then its picture is black, and the video goes anyway.
+ */
 export async function readVideo(file: File, longest: number | null): Promise<Ready> {
   if (file.size > HEAVIEST) throw new BadFile('too_heavy');
   const video = document.createElement('video');
@@ -40,18 +52,26 @@ export async function readVideo(file: File, longest: number | null): Promise<Rea
   video.preload = 'auto';
   const address = URL.createObjectURL(file);
   try {
-    await new Promise<void>((resolve, reject) => {
-      video.onloadeddata = () => resolve();
-      video.onerror = () => reject(new BadFile('unreadable'));
-      video.src = address;
-      video.load();
-    });
+    await soon(
+      new Promise<void>((resolve, reject) => {
+        video.onloadedmetadata = () => resolve();
+        video.onerror = () => reject(new BadFile('unreadable'));
+        video.src = address;
+        video.load();
+      }),
+    );
     const seconds = Number.isFinite(video.duration) ? video.duration : 0;
     if (longest && seconds > longest + GRACE) throw new BadFile('too_long');
-    await new Promise<void>((resolve) => {
-      video.onseeked = () => resolve();
-      video.currentTime = Math.min(1, seconds / 2);
-    });
+    await soon(
+      new Promise<void>((resolve) => {
+        video.onseeked = () => resolve();
+        video.currentTime = Math.min(1, seconds / 2);
+      }),
+    );
+    // Some paint nothing until it plays, and the ones that save battery do not let it play.
+    void video.play().catch(() => undefined);
+    await untilPainted(video);
+    video.pause();
     const thumb = await shrink(video, video.videoWidth, video.videoHeight, THUMB, 0.74);
     const ext = /quicktime|\.mov$/i.test(`${file.type} ${file.name}`) ? 'mov' : 'mp4';
     return {
@@ -64,6 +84,22 @@ export async function readVideo(file: File, longest: number | null): Promise<Rea
     };
   } finally {
     URL.revokeObjectURL(address);
+  }
+}
+
+const soon = (what: Promise<void>) =>
+  Promise.race([what, new Promise<void>((resolve) => setTimeout(resolve, PATIENCE))]);
+
+/** A frame may take longer than what the phone says, and until it comes everything is black. */
+async function untilPainted(video: HTMLVideoElement): Promise<void> {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = SAMPLE;
+  const g = canvas.getContext('2d', { willReadFrequently: true });
+  for (let waited = 0; g && waited < PATIENCE; waited += 50) {
+    g.drawImage(video, 0, 0, SAMPLE, SAMPLE);
+    const { data } = g.getImageData(0, 0, SAMPLE, SAMPLE);
+    if (data.some((part, i) => i % 4 < 3 && part > 0)) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
 

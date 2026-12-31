@@ -139,3 +139,29 @@ test('a link is copied within the touch that asks for it', async ({ page, phone 
   await expect(page.getByRole('button', { name: 'Ben' })).toContainText('copiado');
   await expect(page.locator('body')).toHaveAttribute('data-copied', /#\/entrar\/demo$/);
 });
+
+test('the collage is shared with a second touch when the first one is forgotten', async ({
+  page,
+  phone,
+}) => {
+  await phone.control('05');
+  await phone.control('Acabar el viaje');
+  await page.getByRole('link', { name: 'collage final' }).click();
+  await page.evaluate(() => {
+    let times = 0;
+    Object.defineProperties(navigator, {
+      canShare: { value: () => true },
+      share: {
+        value: async ({ files }: { files: File[] }) => {
+          if (times++ === 0) throw new DOMException('', 'NotAllowedError');
+          document.body.dataset['shared'] = files[0].name;
+        },
+      },
+    });
+  });
+  const keep = page.getByRole('button', { name: 'guardar el collage' });
+  await keep.click();
+  await expect(page.getByText('ya está. toca otra vez')).toBeVisible();
+  await keep.click();
+  await expect(page.locator('body')).toHaveAttribute('data-shared', 'collage.jpg');
+});

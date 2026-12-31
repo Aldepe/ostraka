@@ -9,7 +9,7 @@ export class Phone {
   async open(): Promise<void> {
     // The menu to share is of the system and a test cannot touch it. Without it, the files are downloaded.
     await this.page.addInitScript(() => {
-      Object.defineProperty(navigator, 'canShare', { value: undefined });
+      Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true });
     });
     await this.page.goto('/');
     await expect(this.page.locator('app-home nav')).toBeVisible();

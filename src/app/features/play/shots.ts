@@ -1,21 +1,20 @@
 import { Component, computed, inject, input } from '@angular/core';
 import type { Challenge } from '@game/view';
-import { Viewer } from '../core/viewer';
-import { Picture } from './picture';
+import { Viewer } from '../../core/viewer';
+import { Picture } from '../../shared/picture';
 
-/** The pictures that were for all of them, large. */
+/** The pictures that were for all of them. A touch makes them as large as the phone. */
 @Component({
   selector: 'app-shots',
   imports: [Picture],
   template: `
     @if (shots().length > 0) {
-      <ul [class.pairs]="shots().length > 1">
-        @for (shot of shots(); track shot.entry.id) {
+      <ul [class.one]="shots().length === 1">
+        @for (shot of shots(); track shot.id) {
           <li>
-            <button type="button" (click)="viewer.open(shot.entry)">
-              <app-picture [entry]="shot.entry" />
+            <button type="button" (click)="viewer.open([shot])">
+              <app-picture [entry]="shot" />
             </button>
-            <span>{{ shot.label }}</span>
           </li>
         }
       </ul>
@@ -27,18 +26,14 @@ import { Picture } from './picture';
     }
     ul {
       display: grid;
-      gap: 6px;
-      margin: 16px var(--side) 0;
-      padding: 6px;
-      background: var(--glaze);
-      color: var(--white);
-    }
-    .pairs {
       grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      margin: 20px 22px 0;
+      padding: 7px;
+      background: var(--glaze);
     }
-    li {
-      min-width: 0;
-      text-align: center;
+    .one {
+      grid-template-columns: 1fr;
     }
     button {
       display: block;
@@ -49,13 +44,6 @@ import { Picture } from './picture';
     app-picture {
       height: 100%;
     }
-    span {
-      display: block;
-      padding: 5px 2px 3px;
-      font-size: 16.5px;
-      line-height: 1.15;
-      text-wrap: balance;
-    }
   `,
 })
 export class Shots {
@@ -65,6 +53,6 @@ export class Shots {
   protected readonly shots = computed(() =>
     this.challenge()
       .slots.filter((slot) => slot.owner === null)
-      .flatMap(({ label, entry }) => (entry ? [{ label, entry }] : [])),
+      .flatMap(({ entry }) => (entry ? [entry] : [])),
   );
 }

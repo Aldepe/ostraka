@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, resource, signal } from '@angular/core';
+import { Component, computed, inject, input, output, resource, signal } from '@angular/core';
 import type { EntryView } from '@game/view';
 import { Game } from '../core/game';
 import { Caption } from './caption';
@@ -16,6 +16,7 @@ import { Lettering } from './lettering';
         [src]="address.value()"
         [alt]="alt() || named()"
         decoding="async"
+        (load)="measure($event)"
         (error)="broken.set(true)"
       />
     } @else {
@@ -91,6 +92,8 @@ export class Picture {
   readonly whole = input(false);
   /** What is in it, when somebody has written it. */
   readonly alt = input('');
+  /** How wide it is for each unit of height, as soon as it is known. */
+  readonly measured = output<number>();
 
   protected readonly broken = signal(false);
   protected readonly address = resource({
@@ -103,4 +106,9 @@ export class Picture {
     const what = media === 'photo' ? 'Foto' : 'Vídeo';
     return by ? `${what} de ${this.game.name(by)}` : what;
   });
+
+  protected measure(event: Event): void {
+    const { naturalWidth, naturalHeight } = event.target as HTMLImageElement;
+    if (naturalHeight > 0) this.measured.emit(naturalWidth / naturalHeight);
+  }
 }

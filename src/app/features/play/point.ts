@@ -22,7 +22,6 @@ import { Sheet } from '../../shared/sheet';
             >
               <app-person [player]="one.key" [clip]="one.left ? 'stand' : 'despair'" />
               <b>{{ one.name }}</b>
-              <span>{{ one.left ? 'te quedan ' + one.left : 'ya vale' }}</span>
             </button>
           </li>
         }
@@ -49,12 +48,8 @@ import { Sheet } from '../../shared/sheet';
     li button:disabled {
       opacity: 0.55;
     }
-    b,
-    span {
+    b {
       display: block;
-    }
-    span {
-      font-size: 16px;
     }
   `,
 })

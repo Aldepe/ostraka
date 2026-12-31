@@ -1,5 +1,6 @@
 import type { Signal } from '@angular/core';
 import type { Action, Reason } from '@game/act';
+import type { Phone } from '@game/phone';
 import type { EntryView, View } from '@game/view';
 
 export type Size = 'thumb' | 'full';
@@ -34,6 +35,9 @@ export abstract class Api {
   abstract code(): Promise<{ code: string; until: number }>;
   /** A new link for somebody. Only the host can ask for it. */
   abstract invite(player: string): Promise<string>;
+  /** Notes a phone, so that it is told what opens. Saying it again changes nothing. */
+  abstract hear(phone: Phone): Promise<void>;
+  abstract quiet(address: string): Promise<void>;
   /** Takes away everything that this player sent, and the player too. */
   abstract leave(): Promise<void>;
   /** Only in a rehearsal. */

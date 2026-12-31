@@ -149,6 +149,14 @@ export class DemoApi extends Api {
     return 'demo';
   }
 
+  hear(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  quiet(): Promise<void> {
+    return Promise.resolve();
+  }
+
   leave(): Promise<void> {
     this.do(this.player(), { do: 'leave' });
     this.tell();

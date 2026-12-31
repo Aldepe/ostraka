@@ -32,7 +32,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.version }}
+          # By hand it may be run from any branch, and what is played with is in main.
+          ref: ${{ inputs.version || 'main' }}
       - uses: actions/setup-node@v7
         with:
           node-version: '24'

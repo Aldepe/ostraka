@@ -77,6 +77,8 @@ export class Amphora {
   protected readonly isMaking = signal(false);
   protected readonly pictures = signal<Loaded[]>([]);
   protected vase: Vase | undefined;
+  /** The collage once it is painted, so that a second touch does not wait for it. */
+  private file: File | null = null;
   private readonly isReady = signal(false);
 
   private readonly entries = computed(() => this.game.view()?.album ?? [], {
@@ -108,6 +110,7 @@ export class Amphora {
           if (!isCurrent) return;
           const pictures = loaded.filter((one) => one !== null);
           this.pictures.set(pictures);
+          this.file = null;
           this.vase?.dress(pictures);
         },
       );
@@ -123,22 +126,29 @@ export class Amphora {
   protected async keep(): Promise<void> {
     this.isMaking.set(true);
     try {
-      const blob = await collage(this.game.view()?.title ?? '', this.pictures());
-      if (!blob) return;
-      const file = new File([blob], 'collage.jpg', { type: 'image/jpeg' });
+      this.file ??= await this.paint();
+      const file = this.file;
+      if (!file) return;
       if (navigator.canShare?.({ files: [file] })) {
-        // Closing the menu is not a failure.
-        await navigator.share({ files: [file] }).catch(() => undefined);
+        await navigator.share({ files: [file] }).catch((error: Error) => {
+          // Closing the menu is not a failure. Forgetting the touch because painting took long is another thing.
+          if (error.name === 'NotAllowedError') this.game.tell('ya está. toca otra vez');
+        });
         return;
       }
       const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
+      link.href = URL.createObjectURL(file);
       link.download = file.name;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
     } finally {
       this.isMaking.set(false);
     }
+  }
+
+  private async paint(): Promise<File | null> {
+    const blob = await collage(this.game.view()?.title ?? '', this.pictures());
+    return blob && new File([blob], 'collage.jpg', { type: 'image/jpeg' });
   }
 
   private async load(entry: EntryView): Promise<Loaded | null> {

@@ -1,0 +1,3 @@
+# A private game for four people. There is nothing here to be found.
+User-agent: *
+Disallow: /

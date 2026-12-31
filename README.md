@@ -15,6 +15,7 @@ An _ostrakon_ is a piece of broken pottery. In ancient Athens people scratched a
 - Every day there is also a picture to copy, and the copy stays next to it.
 - Nobody starts the next day without voting the one before.
 - Photos are taken with the camera of the phone and wait in a queue when there is no coverage.
+- A phone can be told when a game opens and when it is time to vote, even with the app closed.
 - In the end all of them come together in one picture. Until then it is a secret.
 
 ## How it is made
@@ -54,7 +55,8 @@ The demo has controls to change of person and of day, and it does not need a ser
 2. Bundle and deploy the function `game`, with `verify_jwt` off: it checks who is calling by itself.
 3. Write a game with the types of `content.ts` and check it with `npm run fill -- check --content file.mjs`.
 4. Follow `scripts/fill.mjs` to make the personal links and send the content, with the pictures that have to be copied.
-5. Write the address and the publishable key of the project in the configuration of `angular.json`, build and serve `dist` from any static host.
+5. Start its clock, so that the phones are told what opens: `select game.wind('https://….supabase.co/functions/v1/game');`
+6. Write the address and the publishable key of the project in the configuration of `angular.json`, build and serve `dist` from any static host.
 
 To keep a copy of a game, `npm run copy` brings to the computer what has happened and every file, and `npm run fill -- send … --state` goes back to it.
 

@@ -19,6 +19,7 @@ class SlowApi {
   readonly isIn = signal(true);
   readonly asked: Action[] = [];
   isDown = false;
+  edition = 1;
   private state = settle(sample, emptyState(), NOW, () => 0.4);
   private waiting: (() => void)[] = [];
 
@@ -50,7 +51,7 @@ class SlowApi {
   }
 
   private see(): View {
-    return view(sample, this.state, 'ada', NOW);
+    return { ...view(sample, this.state, 'ada', NOW), edition: this.edition };
   }
 }
 
@@ -160,5 +161,20 @@ describe('without coverage', () => {
     give();
     await old;
     expect(game.offline()).toBe(false);
+  });
+});
+
+describe('a game that starts again', () => {
+  it('has other cards, even if they are called the same', async () => {
+    const api = new SlowApi();
+    const game = await open(api);
+    game.reads('words');
+    await game.load();
+    expect(game.hasRead('words')).toBe(true);
+    api.edition = 2;
+    await game.load();
+    expect(game.hasRead('words')).toBe(false);
+    // Nor when the app is opened again.
+    expect((await open(api)).hasRead('words')).toBe(false);
   });
 });

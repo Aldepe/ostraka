@@ -121,6 +121,11 @@ export class Game {
     return this.change(() => this.api.restart(), 'restart');
   }
 
+  /** The rehearsal ends for everybody. */
+  begin(): Promise<boolean> {
+    return this.change(() => this.api.begin(), 'begin');
+  }
+
   /** One more in the counter. It counts here at once and reaches the server when it can. */
   press(): void {
     this.keepPresses(oneMore(this.presses(), this.counted()));
@@ -233,6 +238,12 @@ export class Game {
   }
 
   private show(view: View): void {
+    const before = this.view();
+    // The game has started again: its cards are others, even if they are called the same.
+    if (before && before.edition !== view.edition) {
+      this.read.set([]);
+      keep(READ, []);
+    }
     this.view.set(view);
     keep(LAST, view);
   }

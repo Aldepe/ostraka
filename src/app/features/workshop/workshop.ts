@@ -36,9 +36,19 @@ const TIMES = ['09:00', '18:00', '23:00'];
               <button type="button" (click)="go(view.current || 1, time)">{{ time }}</button>
             }
           </div>
-          <button type="button" class="link" (click)="restart()">
-            {{ isSure() ? 'sí, borrar toda la partida' : 'empezar de cero' }}
-          </button>
+          <div class="ends">
+            <button type="button" class="link" (click)="end('restart')">
+              {{ sure() === 'restart' ? 'sí, borrar toda la partida' : 'empezar de cero' }}
+            </button>
+            <button type="button" class="link" (click)="end('begin')">
+              {{ sure() === 'begin' ? 'sí, acabarlo' : 'acabar el ensayo' }}
+            </button>
+          </div>
+          @if (sure() === 'begin') {
+            <p role="status">
+              Se borra todo lo de probar, el reloj pasa a ser el de verdad y no tiene vuelta atrás.
+            </p>
+          }
         </section>
       }
       <section>
@@ -109,6 +119,11 @@ const TIMES = ['09:00', '18:00', '23:00'];
       gap: 5px;
       padding-bottom: 6px;
     }
+    .ends {
+      display: flex;
+      justify-content: space-between;
+      gap: 22px;
+    }
     .days button {
       flex: 1;
       min-height: 46px;
@@ -167,7 +182,8 @@ export class Workshop {
   protected readonly game = inject(Game);
   private readonly door = inject(Door);
   protected readonly times = TIMES;
-  protected readonly isSure = signal(false);
+  /** What has been asked for once. */
+  protected readonly sure = signal<'restart' | 'begin' | null>(null);
   protected readonly copied = signal('');
 
   protected readonly days = computed(() => {
@@ -186,13 +202,18 @@ export class Workshop {
     void this.game.setClock(day, time);
   }
 
-  protected async restart(): Promise<void> {
-    if (!this.isSure()) {
-      this.isSure.set(true);
+  /** Neither of them can be undone, so they ask twice. */
+  protected async end(how: 'restart' | 'begin'): Promise<void> {
+    if (this.sure() !== how) {
+      this.sure.set(how);
       return;
     }
-    this.isSure.set(false);
-    await this.game.restart();
+    this.sure.set(null);
+    const isDone = await this.game[how]();
+    const first = this.game.view()?.stages.at(0);
+    if (isDone && how === 'begin' && first) {
+      this.game.tell(`listo. el viaje empieza el ${dayName(first.date)}`);
+    }
   }
 
   /** The link comes from the server, and an iPhone only copies what was promised to it within the touch. */

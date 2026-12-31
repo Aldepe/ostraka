@@ -196,7 +196,7 @@ export class Home {
         icon,
         // What has not started yet cannot be opened.
         link: isCounter ? '/contador' : latest ? ['/serie', to] : standing ? ['/reto', to] : null,
-        count: isCounter ? (view?.counter?.total ?? 0) : null,
+        count: isCounter ? this.game.count() : null,
         hasDot: latest ? this.isMine(latest) : false,
       };
     });

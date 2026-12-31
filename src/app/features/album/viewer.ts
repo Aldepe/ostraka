@@ -52,7 +52,12 @@ import { Clip } from '../../shared/clip';
               </button>
             }
           } @else if (shown.entries[0].challenge) {
-            <button type="button" class="link" (click)="remove(shown.entries[0].id)">
+            <button
+              type="button"
+              class="link"
+              [disabled]="game.busy()"
+              (click)="remove(shown.entries[0].id)"
+            >
               {{ isSure() ? 'sí, borrar para los cuatro' : 'borrar' }}
             </button>
           }

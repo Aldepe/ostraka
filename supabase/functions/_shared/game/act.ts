@@ -13,7 +13,7 @@ import {
 import { filesOf, type Choice, type State } from './state.ts';
 
 export type Action =
-  | { do: 'tap' }
+  | { do: 'tap'; times?: number }
   | { do: 'tick'; challenge: string; item: number; on: boolean }
   | { do: 'point'; challenge: string; who: string }
   | { do: 'deliver'; slot: string; entry: NewEntry }
@@ -54,6 +54,8 @@ export class Refused extends Error {
   }
 }
 
+/** How many presses can travel together. */
+export const MOST_TAPS = 50;
 const SAME_TAP = 8_000;
 const LONGEST_TITLE = 80;
 const EXTENSIONS = ['jpg', 'mp4', 'mov'];
@@ -94,7 +96,7 @@ export function act(
       // Two who hear the same word press at the same time. Whoever presses again has heard another one.
       const last = state.lastTap;
       if (last && last.by !== player && now - last.at < SAME_TAP) return before;
-      state.taps[player] = (state.taps[player] ?? 0) + 1;
+      state.taps[player] = (state.taps[player] ?? 0) + (action.times ?? 1);
       state.lastTap = { by: player, at: now };
       return state;
     }

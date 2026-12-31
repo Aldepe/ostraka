@@ -484,7 +484,8 @@ describe('the counter', () => {
   it('lets the same person press as many times as they want, one after another', () => {
     const table = new Table();
     for (let i = 0; i < 50; i++) table.do('ada', { do: 'tap' });
-    expect(table.see('ada').counter?.total).toBe(50);
+    table.do('ada', { do: 'tap', times: 7 });
+    expect(table.see('ada').counter?.total).toBe(57);
     expect(JSON.stringify(table.state).length).toBeLessThan(2000);
   });
 });

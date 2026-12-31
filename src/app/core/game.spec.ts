@@ -1,0 +1,136 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { act, type Action } from '@game/act';
+import { instant } from '@game/clock';
+import { sample } from '@game/sample';
+import { settle } from '@game/settle';
+import { emptyState } from '@game/state';
+import { view, type View } from '@game/view';
+import { Api } from './api';
+import { Game } from './game';
+import { Queue } from './queue';
+
+const NOW = instant(sample.zone, '2027-03-01', '12:00');
+const soon = () => new Promise((resolve) => setTimeout(resolve));
+
+/** A server that answers when it is told to, as one that is far away. */
+class SlowApi {
+  readonly isIn = signal(true);
+  readonly asked: Action[] = [];
+  isDown = false;
+  private state = settle(sample, emptyState(), NOW, () => 0.4);
+  private waiting: (() => void)[] = [];
+
+  readonly changes = () => () => undefined;
+
+  view(): Promise<View> {
+    return this.isDown ? Promise.reject(new TypeError('No network.')) : Promise.resolve(this.see());
+  }
+
+  act(action: Action): Promise<View> {
+    this.asked.push(action);
+    return new Promise((resolve, reject) => {
+      this.waiting.push(() => {
+        if (this.isDown) return reject(new TypeError('No network.'));
+        this.somebody('ada', action);
+        resolve(this.see());
+      });
+    });
+  }
+
+  somebody(player: string, action: Action): void {
+    this.state = act(sample, this.state, player, action, NOW);
+  }
+
+  /** Answers everything that has been asked for until now. */
+  async answer(): Promise<void> {
+    for (const one of this.waiting.splice(0)) one();
+    await soon();
+  }
+
+  private see(): View {
+    return view(sample, this.state, 'ada', NOW);
+  }
+}
+
+async function open(api: SlowApi): Promise<Game> {
+  TestBed.resetTestingModule();
+  const nothing = () => Promise.resolve();
+  const queue = { tell: nothing, resume: nothing, clear: nothing, pending: signal({}) };
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: Api, useValue: api },
+      { provide: Queue, useValue: queue },
+    ],
+  });
+  const game = TestBed.inject(Game);
+  TestBed.tick();
+  await soon();
+  return game;
+}
+
+beforeEach(() => localStorage.clear());
+
+describe('the presses of the counter', () => {
+  it('count at once, and the ones that have to wait travel together', async () => {
+    const api = new SlowApi();
+    const game = await open(api);
+    game.press();
+    await soon();
+    for (let i = 0; i < 5; i++) game.press();
+    expect(game.count()).toBe(6);
+    expect(api.asked).toEqual([{ do: 'tap', times: 1 }]);
+    await api.answer();
+    expect(game.count()).toBe(6);
+    expect(api.asked.at(-1)).toEqual({ do: 'tap', times: 5 });
+    await api.answer();
+    expect(game.view()?.counter?.total).toBe(6);
+    expect(game.count()).toBe(6);
+  });
+
+  it('go back when somebody else had already counted the same', async () => {
+    const api = new SlowApi();
+    const game = await open(api);
+    api.somebody('cleo', { do: 'tap' });
+    game.press();
+    await soon();
+    expect(game.count()).toBe(1);
+    await api.answer();
+    expect(game.count()).toBe(1);
+    expect(game.view()?.counter?.by).toEqual({ cleo: 1 });
+    expect(game.notice()).toContain('otro');
+  });
+
+  it('wait without a network, even with the app closed', async () => {
+    const api = new SlowApi();
+    const before = await open(api);
+    api.isDown = true;
+    before.press();
+    before.press();
+    await soon();
+    await api.answer();
+    expect(before.count()).toBe(2);
+    expect(before.offline()).toBe(true);
+
+    api.isDown = false;
+    const after = await open(api);
+    await api.answer();
+    expect(after.view()?.counter?.total).toBe(2);
+    expect(after.count()).toBe(2);
+    expect(after.offline()).toBe(false);
+  });
+});
+
+describe('what is done while something else is on its way', () => {
+  it('waits for its turn and is not lost', async () => {
+    const api = new SlowApi();
+    const game = await open(api);
+    const done = [0, 1].map((item) => game.act({ do: 'tick', challenge: 'words', item, on: true }));
+    await soon();
+    expect(api.asked).toHaveLength(1);
+    await api.answer();
+    await api.answer();
+    expect(await Promise.all(done)).toEqual([true, true]);
+    expect(game.challenge('words')?.card?.items?.map((item) => item.done)).toEqual([true, true]);
+  });
+});

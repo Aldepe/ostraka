@@ -12,10 +12,10 @@ import { Lettering } from '../../shared/lettering';
     @if (game.view()?.counter; as counter) {
       <h1><app-lettering [lines]="[counter.title]" [size]="32" [painted]="true" /></h1>
       <div [class.hit]="isHit()" (animationend)="isHit.set(false)">
-        <app-lettering [lines]="[counter.total + '']" [size]="size()" [weight]="1.3" />
+        <app-lettering [lines]="[game.count() + '']" [size]="size()" [weight]="1.3" />
       </div>
       @if (counter.canTap) {
-        <button type="button" class="action" (click)="tap()">{{ counter.button }}</button>
+        <button type="button" class="action" (click)="press()">{{ counter.button }}</button>
       }
       <p aria-live="polite">{{ counter.line || counter.about }}</p>
     }
@@ -69,11 +69,12 @@ export class Counter {
   protected readonly isHit = signal(false);
   /** As large as it fits, however many there are. */
   protected readonly size = computed(() => {
-    const digits = `${this.game.view()?.counter?.total ?? 0}`.length;
+    const digits = `${this.game.count()}`.length;
     return [190, 190, 150, 110, 84][Math.min(digits, 4)];
   });
 
-  protected async tap(): Promise<void> {
-    if (await this.game.tap()) this.isHit.set(true);
+  protected press(): void {
+    this.game.press();
+    this.isHit.set(true);
   }
 }

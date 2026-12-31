@@ -1,4 +1,4 @@
-import type { Action } from './game/act.ts';
+import { MOST_TAPS, type Action } from './game/act.ts';
 
 /** What a phone can ask for. Everything that arrives is read here first, and nothing else gets through. */
 export type Request =
@@ -71,7 +71,9 @@ function readAction(body: Fields): Action | null {
   const { challenge, on } = body;
   switch (body['do']) {
     case 'tap':
-      return { do: 'tap' };
+      return isWhole(body['times'] ?? 1, 1, MOST_TAPS)
+        ? { do: 'tap', times: Number(body['times'] ?? 1) }
+        : null;
     case 'tick':
       return matches(challenge, NAME) && isWhole(body['item'], 0, 20) && typeof on === 'boolean'
         ? { do: 'tick', challenge, item: body['item'], on }

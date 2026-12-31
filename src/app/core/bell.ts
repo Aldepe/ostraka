@@ -1,7 +1,6 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Api } from './api';
 import { Game } from './game';
-import { BROKEN } from './words';
 
 /** Away is where nothing can be told: on an iPhone, everywhere but in the app of the home screen. */
 export type BellState = 'away' | 'blocked' | 'off' | 'on';
@@ -42,8 +41,8 @@ export class Bell {
       await this.say(kept);
       this.kept.set(kept);
       this.state.set('on');
-    } catch {
-      this.game.tell(BROKEN);
+    } catch (error) {
+      this.game.failed(error, 'bell');
     }
   }
 

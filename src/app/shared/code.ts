@@ -1,6 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { Door } from '../core/door';
-import { BROKEN, timeOf } from '../core/words';
+import { Slips } from '../core/slips';
+import { timeOf, whyNot } from '../core/words';
 import { Lettering } from './lettering';
 
 /** A code to come in from another place with the same name. */
@@ -35,6 +36,7 @@ import { Lettering } from './lettering';
 })
 export class Code {
   private readonly door = inject(Door);
+  private readonly slips = inject(Slips);
   protected readonly code = signal('');
   protected readonly until = signal('');
   protected readonly problem = signal('');
@@ -44,8 +46,9 @@ export class Code {
       const { code, until } = await this.door.code();
       this.code.set(`${code.slice(0, 4)} ${code.slice(4)}`);
       this.until.set(timeOf(until, Intl.DateTimeFormat().resolvedOptions().timeZone));
-    } catch {
-      this.problem.set(BROKEN);
+    } catch (error) {
+      this.problem.set(whyNot(error));
+      this.slips.note(error, 'code');
     }
   }
 }

@@ -137,6 +137,17 @@ describe('what is done while something else is on its way', () => {
 });
 
 describe('without coverage', () => {
+  it('says so, and not that something is broken', async () => {
+    const api = new SlowApi();
+    const game = await open(api);
+    api.isDown = true;
+    const done = game.act({ do: 'tick', challenge: 'words', item: 0, on: true });
+    await soon();
+    await api.answer();
+    expect(await done).toBe(false);
+    expect(game.notice()).toContain('sin cobertura');
+  });
+
   // An iPhone leaves some requests hanging, and they fail when the next one has already been answered.
   it('is not what an old request says when a newer one has arrived', async () => {
     const api = new SlowApi();

@@ -10,8 +10,9 @@ import {
 import { Api, NotAllowed, NotIn, type Ready, type Size } from './api';
 import { missing, oneMore, type Presses } from './presses';
 import { Queue } from './queue';
+import { Slips } from './slips';
 import { todoOf, type Todo } from './todo';
-import { BROKEN, REFUSALS } from './words';
+import { REFUSALS, whyNot } from './words';
 
 const READ = 'read-cards';
 const LAST = 'last-view';
@@ -22,6 +23,7 @@ const PRESSES = 'presses';
 export class Game {
   private readonly api = inject(Api);
   private readonly queue = inject(Queue);
+  private readonly slips = inject(Slips);
 
   readonly view = signal<View | null>(null);
   /** Something to tell for a moment. */
@@ -75,27 +77,27 @@ export class Game {
       this.show(await this.api.view());
       this.offline.set(false);
       void this.sendPresses();
+      void this.slips.send();
     } catch (error) {
       // One that was left hanging says nothing about the ones that came after it.
       if (turn === this.asked) this.offline.set(!(error instanceof NotIn));
+      this.slips.note(error, 'view');
     }
   }
 
   /** Does something, or says why it cannot be done. Returns whether it was done. */
   async act(action: Action): Promise<boolean> {
-    return this.change(() => this.api.act(action));
+    return this.change(() => this.api.act(action), action.do);
   }
 
-  private change(ask: () => Promise<View>): Promise<boolean> {
+  private change(ask: () => Promise<View>, what: string): Promise<boolean> {
     return this.inTurn(async () => {
       try {
         this.show(await ask());
         this.offline.set(false);
         return true;
       } catch (error) {
-        if (!(error instanceof NotIn)) {
-          this.tell(error instanceof NotAllowed ? REFUSALS[error.reason] : BROKEN);
-        }
+        if (!(error instanceof NotIn)) this.failed(error, what);
         return false;
       }
     });
@@ -111,11 +113,11 @@ export class Game {
 
   /** Moves the clock of a rehearsal for everybody. */
   setClock(day: number, time: string): Promise<boolean> {
-    return this.change(() => this.api.setClock(day, time));
+    return this.change(() => this.api.setClock(day, time), 'clock');
   }
 
   restart(): Promise<boolean> {
-    return this.change(() => this.api.restart());
+    return this.change(() => this.api.restart(), 'restart');
   }
 
   /** One more in the counter. It counts here at once and reaches the server when it can. */
@@ -201,6 +203,17 @@ export class Game {
 
   address(entry: Pick<EntryView, 'id' | 'media'>, size: Size): Promise<string> {
     return this.api.media(entry, size);
+  }
+
+  /** Where the calendar of the phone can take a day from. */
+  calendar(note: string): string {
+    return this.api.calendar(note);
+  }
+
+  /** Says why something could not be done, and writes it down if it is because something is broken. */
+  failed(error: unknown, what: string): void {
+    this.tell(whyNot(error));
+    this.slips.note(error, what);
   }
 
   tell(text: string): void {

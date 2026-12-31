@@ -1,10 +1,11 @@
 import { computed, Injectable, signal } from '@angular/core';
 import { act, Refused, type Action } from '@game/act';
+import { eventFile, type Memo } from '@game/calendar';
 import { instant } from '@game/clock';
 import { audienceOf, entryIn, phaseOf, schedule, slotsOf, votersOf } from '@game/plan';
 import { settle } from '@game/settle';
 import { emptyState, type State } from '@game/state';
-import { view, type View } from '@game/view';
+import { lettersIn, view, type View } from '@game/view';
 import { strokesOf, toPath } from '../draw/letters';
 import { Api, NotAllowed, type Ready, type Size } from './api';
 import { demoContent, demoPictures, demoTitles, demoVideos } from './demo-content';
@@ -33,7 +34,10 @@ export class DemoApi extends Api {
 
   view(): Promise<View> {
     this.state = settle(this.content, this.state, this.now(), Math.random);
-    return Promise.resolve(view(this.content, this.state, this.player(), this.now()));
+    const seen = view(this.content, this.state, this.player(), this.now());
+    for (const { slot, memo } of lettersIn(seen, this.content.zone))
+      slot.note = JSON.stringify(memo);
+    return Promise.resolve(seen);
   }
 
   async act(action: Action): Promise<View> {
@@ -155,6 +159,15 @@ export class DemoApi extends Api {
 
   quiet(): Promise<void> {
     return Promise.resolve();
+  }
+
+  slip(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  calendar(note: string): string {
+    const text = eventFile(JSON.parse(note) as Memo, Date.now());
+    return URL.createObjectURL(new Blob([text], { type: 'text/calendar' }));
   }
 
   leave(): Promise<void> {

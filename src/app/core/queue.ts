@@ -3,6 +3,7 @@ import type { Action } from '@game/act';
 import type { View } from '@game/view';
 import { Api, NotAllowed, NotIn, type Ready } from './api';
 import { Shelf } from './shelf';
+import { Slips } from './slips';
 
 /** Something that waits for its turn to be sent. */
 interface Parcel {
@@ -33,6 +34,7 @@ const PATIENCE = [3_000, 8_000, 20_000, 60_000];
 @Injectable({ providedIn: 'root' })
 export class Queue {
   private readonly api = inject(Api);
+  private readonly slips = inject(Slips);
   private readonly shelf = new Shelf<Parcel>('queue');
 
   /** By slot. */
@@ -102,6 +104,7 @@ export class Queue {
         this.show(parcel, null);
         // Without a session there is nothing to try again until somebody comes in.
         if (error instanceof NotIn) break;
+        this.slips.note(error, `queue ${parcel.ready.ext} ${parcel.ready.file.size}`);
         this.parcels = [...this.parcels.filter((one) => one !== parcel), parcel];
         left++;
       }

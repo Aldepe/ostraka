@@ -1,6 +1,7 @@
 import { Component, effect, inject, input, linkedSignal } from '@angular/core';
 import type { EntryView } from '@game/view';
 import { Game } from '../core/game';
+import { Slips } from '../core/slips';
 import { Caption } from './caption';
 import { Picture } from './picture';
 
@@ -16,7 +17,7 @@ import { Picture } from './picture';
         controls
         autoplay
         playsinline
-        (error)="failed()"
+        (error)="failed($event)"
       ></video>
       @if (entry().caption; as caption) {
         <app-caption>{{ caption }}</app-caption>
@@ -55,6 +56,7 @@ import { Picture } from './picture';
 })
 export class Clip {
   private readonly game = inject(Game);
+  private readonly slips = inject(Slips);
   readonly entry = input.required<EntryView>();
   /** Plays without waiting for another touch. */
   readonly starts = input(false);
@@ -90,7 +92,9 @@ export class Clip {
     }
   }
 
-  protected failed(): void {
+  protected failed(event: Event): void {
+    const { code, message } = (event.target as HTMLVideoElement).error ?? {};
+    this.slips.note(new Error(`${code} ${message}`), 'clip');
     this.addresses.set(null);
     this.isLost.set(true);
   }

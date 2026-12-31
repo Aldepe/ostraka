@@ -1,5 +1,7 @@
 import type { Reason } from '@game/act';
+import { NotAllowed } from './api';
 import type { Trouble } from './files';
+import { NoSignal } from './reach';
 
 /** What the app says when something is not possible. */
 export const REFUSALS: Record<Reason, string> = {
@@ -20,8 +22,15 @@ export const TROUBLES: Record<Trouble, string> = {
   unreadable: 'No puedo abrir ese archivo. Prueba con otro.',
 };
 
-export const BROKEN = 'se ha roto algo. prueba otra vez';
 export const OFFLINE = 'sin cobertura. ves lo último que había';
+
+/** Why something could not be done. */
+export function whyNot(error: unknown): string {
+  if (error instanceof NotAllowed) return REFUSALS[error.reason];
+  return error instanceof NoSignal
+    ? 'sin cobertura. prueba luego'
+    : 'se ha roto algo. prueba otra vez';
+}
 
 const DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 

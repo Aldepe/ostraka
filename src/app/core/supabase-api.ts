@@ -4,7 +4,7 @@ import type { Phone } from '@game/phone';
 import { entriesIn, type EntryView, type View } from '@game/view';
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
 import { AlbumCache } from './album-cache';
-import { Api, NoEntry, NotAllowed, NotIn, type Ready, type Size } from './api';
+import { Api, NoEntry, NotAllowed, NotIn, type Ready, type Size, type Slip } from './api';
 import { config } from './config';
 import { insist, NoSignal, reach, within } from './reach';
 import { sendInPieces } from './tus';
@@ -171,6 +171,15 @@ export class SupabaseApi extends Api {
 
   async quiet(address: string): Promise<void> {
     await this.ask({ do: 'quiet', address });
+  }
+
+  async slip(slip: Slip): Promise<void> {
+    await this.ask({ do: 'slip', slip });
+  }
+
+  /** It is opened outside of the app, where nobody knows who is asking. */
+  calendar(note: string): string {
+    return `${config.url}/functions/v1/game?note=${note}`;
   }
 
   async leave(): Promise<void> {

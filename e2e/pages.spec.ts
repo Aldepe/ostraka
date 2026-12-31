@@ -18,6 +18,7 @@ const PAGES: [path: string, day: string, moment?: string][] = [
   ['collage', '04'],
   ['resolver/parcel', '04'],
   ['resolver/parcel', '04', VOTE],
+  ['avisos', '04'],
   ['yo', '04'],
   ['taller', '04'],
   ['entrar', '04'],
@@ -50,6 +51,21 @@ test('an address that does not exist says so', async ({ page, phone }) => {
   await expect(page.getByRole('img', { name: '404' })).toBeVisible();
   await page.getByRole('link', { name: 'ir al menú' }).click();
   await expect(phone.page.locator('app-home')).toBeVisible();
+});
+
+test('whoever comes in with a code is asked once about the notices, and can change it later', async ({
+  page,
+  phone,
+}) => {
+  await page.goto('/#/entrar');
+  await page.getByLabel('Escribe el código de ocho cifras').fill('00000000');
+  await page.getByRole('button', { name: 'entrar', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'AVISOS' })).toBeVisible();
+  await page.getByRole('button', { name: 'avísame' }).click();
+  await expect(phone.page.locator('app-home')).toBeVisible();
+  await page.getByRole('link', { name: 'Lo tuyo, Ada' }).click();
+  await page.getByRole('button', { name: 'que no me avise' }).click();
+  await expect(page.getByRole('button', { name: 'avísame' })).toBeVisible();
 });
 
 test('whoever does not want movement does not have it', async ({ page, phone }) => {

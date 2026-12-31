@@ -42,6 +42,8 @@ export interface View {
   rehearsal?: boolean;
   /** Where the phone hears that something has changed. */
   channel?: string;
+  /** What a phone has to know to be told things while it is not looking. */
+  bell?: string;
 }
 
 /** Every challenge that is in this view, whatever its day is. */

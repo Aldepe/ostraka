@@ -2,6 +2,7 @@ import type { Routes } from '@angular/router';
 import { Album } from './features/album/album';
 import { Collage } from './features/collage/collage';
 import { Counter } from './features/counter/counter';
+import { Ask } from './features/enter/ask';
 import { Enter } from './features/enter/enter';
 import { Install } from './features/enter/install';
 import { Home } from './features/home/home';
@@ -25,6 +26,7 @@ export const routes: Routes = [
   { path: 'entrar', component: Enter, title: 'Entrar' },
   { path: 'entrar/:secret', component: Enter, title: 'Entrar' },
   { path: 'instalar', component: Install, title: 'Ponla en tu móvil' },
+  { path: 'avisos', component: Ask, title: 'Avisos' },
   { path: 'yo', component: You, title: 'Lo tuyo' },
   { path: 'taller', component: Workshop, title: 'El taller' },
   { path: '**', component: NotFound, title: 'Aquí no hay nada' },

@@ -3,6 +3,7 @@ import { bootstrapApplication } from '@angular/platform-browser';
 import { provideServiceWorker } from '@angular/service-worker';
 import { App } from './app/app';
 import { configFor } from './app/app.config';
+import { Clicks } from './app/core/clicks';
 import { SupabaseApi } from './app/core/supabase-api';
 import { Updates } from './app/core/updates';
 
@@ -12,6 +13,9 @@ const config = configFor(SupabaseApi, [
     enabled: !isDevMode(),
     registrationStrategy: 'registerWhenStable:10000',
   }),
-  provideEnvironmentInitializer(() => inject(Updates).start()),
+  provideEnvironmentInitializer(() => {
+    inject(Updates).start();
+    inject(Clicks).start();
+  }),
 ]);
 bootstrapApplication(App, config).catch((error: unknown) => console.error(error));

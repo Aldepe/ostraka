@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import type { Action, Reason } from '@game/act';
+import type { Phone } from '@game/phone';
 import { entriesIn, type EntryView, type View } from '@game/view';
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
 import { AlbumCache } from './album-cache';
@@ -159,6 +160,14 @@ export class SupabaseApi extends Api {
 
   async invite(player: string): Promise<string> {
     return (await this.ask({ do: 'invite', player })).link ?? '';
+  }
+
+  async hear(phone: Phone): Promise<void> {
+    await this.ask({ do: 'bell', phone });
+  }
+
+  async quiet(address: string): Promise<void> {
+    await this.ask({ do: 'quiet', address });
   }
 
   async leave(): Promise<void> {

@@ -2,10 +2,14 @@ import { act, Refused, type Reason } from './game/act.ts';
 import { instant } from './game/clock.ts';
 import { check } from './game/check.ts';
 import type { Content } from './game/content.ts';
+import { newsOf, type News } from './game/news.ts';
+import type { Phone } from './game/phone.ts';
 import { modelFile, modelsOf } from './game/plan.ts';
 import { settle } from './game/settle.ts';
 import { emptyState, filesOf, type State } from './game/state.ts';
 import { entriesIn, view, type View } from './game/view.ts';
+import { HELLO, noticeOf, type Notice } from './notices.ts';
+import { makeBell, publicPart } from './push.ts';
 import { readRequest, type Request } from './request.ts';
 import { unseal } from './seal.ts';
 
@@ -19,6 +23,8 @@ export interface Seat {
   content: Content | null;
   /** Opens what the content has sealed. It comes with it. */
   seal: string | null;
+  /** What the notices are signed with, if it has been made. It comes with the content too. */
+  bell: string | null;
   state: Partial<State>;
   rehearsal: boolean;
   now: number;
@@ -40,6 +46,15 @@ export interface Table {
   leave(game: string, player: string): Promise<void>;
   setClock(game: string, at: number): Promise<void>;
   restart(game: string): Promise<void>;
+  /** Keeps the first bell that it is given, and always answers with that one. */
+  bell(made: string): Promise<string>;
+  /** Notes the phone of somebody. True when it was not known. */
+  hear(game: string, player: string, phone: Phone): Promise<boolean>;
+  forget(address: string): Promise<void>;
+  /** Notes what is going to be told, and answers with the phones of whoever did not know some of it. */
+  tell(game: string, news: Pick<News, 'player' | 'ids'>[]): Promise<(Phone & { player: string })[]>;
+  /** The games of these days that have some phone to tell. */
+  awake(): Promise<Omit<Seat, 'player'>[]>;
 }
 
 /** The files. */
@@ -64,6 +79,10 @@ export interface Deps {
   store: Store;
   accounts: Accounts;
   random: () => number;
+  /** Sends a text to a phone and says what its push service answered. */
+  ring(phone: Phone, text: string, bell: JsonWebKey): Promise<number>;
+  /** Goes on with something once the phone that asked has its answer. */
+  later(work: Promise<void>): void;
 }
 
 export interface Answer {
@@ -80,6 +99,7 @@ export interface Answer {
     pass?: string;
     faults?: string[];
     left?: boolean;
+    heard?: boolean;
     copy?: { content: Content; state: State; files: Record<string, string> };
   };
 }
@@ -88,6 +108,8 @@ const MINUTE = 60_000;
 const CODE_LASTS = 10 * MINUTE;
 const LINK_LASTS = 60 * 24 * 60 * MINUTE;
 const TRIES = 6;
+/** The phone has gone, or it was waiting for another bell. */
+const GONE = [403, 404, 410];
 
 const ok = (body: Answer['body']): Answer => ({ status: 200, body });
 const wrong = (status: number, problem: NonNullable<Answer['body']['problem']>): Answer => ({
@@ -159,7 +181,8 @@ const ticketsFor = (store: Store, paths: string[]) =>
 /** Everything else that a phone asks for, once it is known whose it is. */
 export class Server {
   /** The content does not change during the game, so it is not read again each time. */
-  private known: { game: string; edition: number; content: Content } | null = null;
+  private known: { game: string; edition: number; content: Content; bell: JsonWebKey } | null =
+    null;
   private readonly deps: Deps;
 
   constructor(deps: Deps) {
@@ -173,9 +196,9 @@ export class Server {
     for (let i = 0; i < TRIES; i++) {
       const seat = await this.deps.table.read(user, this.known);
       if (!seat) return wrong(403, 'no_seat');
-      const content = await this.contentOf(seat);
+      const { content, bell } = await this.open(seat);
       try {
-        const answer = await this.answer(user, seat, content, request);
+        const answer = await this.answer(user, seat, content, bell, request);
         if (answer) return answer;
       } catch (error) {
         if (error instanceof Refused) return { status: 422, body: { refused: error.code } };
@@ -185,13 +208,53 @@ export class Server {
     return wrong(409, 'busy');
   }
 
-  private async contentOf(seat: Seat): Promise<Content> {
+  private async open(seat: Omit<Seat, 'player'>): Promise<{ content: Content; bell: JsonWebKey }> {
     if (seat.content) {
       const content = seat.seal ? await unseal(seat.content, seat.seal) : seat.content;
-      this.known = { game: seat.game, edition: seat.edition, content };
+      const kept = seat.bell ?? (await this.deps.table.bell(JSON.stringify(await makeBell())));
+      const bell = JSON.parse(kept) as JsonWebKey;
+      this.known = { game: seat.game, edition: seat.edition, content, bell };
     }
     if (!this.known) throw new Error('The game has no content.');
-    return this.known.content;
+    return this.known;
+  }
+
+  /** Looks at the hour of every game. Somebody has to call it every few minutes. */
+  async round(): Promise<void> {
+    for (const seat of await this.deps.table.awake()) {
+      const { content, bell } = await this.open(seat);
+      await this.tell(
+        seat.game,
+        bell,
+        newsOf(content, { ...emptyState(), ...seat.state }, seat.now),
+      );
+    }
+  }
+
+  /** Tells the phones what they do not know yet. Whoever has just done it is already looking. */
+  private async tell(game: string, bell: JsonWebKey, news: News[], author?: string): Promise<void> {
+    if (news.length === 0) return;
+    const phones = await this.deps.table.tell(
+      game,
+      news.map(({ player, ids }) => ({ player, ids })),
+    );
+    await Promise.all(
+      phones.map(async (phone) => {
+        const own = news.find((one) => one.player === phone.player);
+        if (own && phone.player !== author) await this.ring(phone, noticeOf(own), bell);
+      }),
+    );
+  }
+
+  /** A phone that cannot be told does not stop the others. */
+  private async ring(phone: Phone, notification: Notice, bell: JsonWebKey): Promise<void> {
+    try {
+      const status = await this.deps.ring(phone, JSON.stringify({ notification }), bell);
+      if (GONE.includes(status)) await this.deps.table.forget(phone.address);
+      else if (status >= 300) console.error(`A push service said ${status}.`);
+    } catch (error) {
+      console.error('A phone could not be told.', error instanceof Error ? error.name : '');
+    }
   }
 
   /** Null when somebody else wrote in the middle and everything has to be looked at again. */
@@ -199,6 +262,7 @@ export class Server {
     user: string,
     seat: Seat,
     content: Content,
+    bell: JsonWebKey,
     request: Request,
   ): Promise<Answer | null> {
     const { table, store, random } = this.deps;
@@ -210,6 +274,7 @@ export class Server {
           ...view(content, state, seat.player, seat.now),
           rehearsal: seat.rehearsal,
           channel: `game:${seat.game}`,
+          bell: publicPart(bell),
         },
       });
 
@@ -223,8 +288,24 @@ export class Server {
         if (after === before) return look(after);
         if (!(await table.write(seat, after, request))) return null;
         await this.clean(after, seat);
+        // Only when this has opened something: most of what is done is not news.
+        const known = JSON.stringify(newsOf(content, settled, seat.now));
+        const news = newsOf(content, after, seat.now);
+        if (JSON.stringify(news) !== known) {
+          this.deps.later(this.tell(seat.game, bell, news, seat.player));
+        }
         return look(after);
       }
+
+      case 'bell':
+        if (await table.hear(seat.game, seat.player, request.phone)) {
+          this.deps.later(this.ring(request.phone, HELLO, bell));
+        }
+        return ok({ heard: true });
+
+      case 'quiet':
+        await table.forget(request.address);
+        return ok({ heard: false });
 
       case 'media': {
         if (settled !== before && !(await table.write(seat, settled, request))) return null;
@@ -292,6 +373,7 @@ export class Server {
         const stage = content.stages.find((one) => one.n === request.day);
         if (!seat.rehearsal || !stage) throw new Refused('closed');
         await table.setClock(seat.game, instant(content.zone, stage.date, request.time));
+        this.deps.later(this.round());
         return this.handle(user, { do: 'view' });
       }
 

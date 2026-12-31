@@ -1,5 +1,6 @@
 import { instant } from './game/clock.ts';
 import type { Content } from './game/content.ts';
+import type { Phone } from './game/phone.ts';
 import { sample } from './game/sample.ts';
 import type { State } from './game/state.ts';
 import { seal } from './seal.ts';
@@ -38,6 +39,9 @@ class World implements Table, Store, Accounts {
   /** Runs just before the next write, as another phone would. */
   meanwhile: (() => Promise<unknown>) | null = null;
   brokenStore = false;
+  bellKept: string | null = null;
+  phones: (Phone & { player: string })[] = [];
+  readonly told = new Set<string>();
 
   async read(user: string, known: { game: string; edition: number } | null): Promise<Seat | null> {
     this.reads++;
@@ -52,6 +56,7 @@ class World implements Table, Store, Accounts {
       edition: 1,
       content: isKnown ? null : this.content,
       seal: isKnown ? null : this.key,
+      bell: isKnown ? null : this.bellKept,
       state: structuredClone(this.state),
       rehearsal: this.rehearsal,
       now: this.now,
@@ -83,12 +88,36 @@ class World implements Table, Store, Accounts {
   }
   async leave(_game: string, player: string) {
     for (const [user, one] of this.users) if (one === player) this.users.delete(user);
+    this.phones = this.phones.filter((phone) => phone.player !== player);
+  }
+  async bell(made: string) {
+    return (this.bellKept ??= made);
+  }
+  async hear(_game: string, player: string, phone: Phone) {
+    const isNew = !this.phones.some((one) => one.address === phone.address);
+    if (isNew) this.phones.push({ ...phone, player });
+    return isNew;
+  }
+  async forget(address: string) {
+    this.phones = this.phones.filter((phone) => phone.address !== address);
+  }
+  async tell(_game: string, news: { player: string; ids: string[] }[]) {
+    const fresh = news.filter(({ player, ids }) =>
+      ids.some((id) => !this.told.has(`${player} ${id}`)),
+    );
+    for (const { player, ids } of news) for (const id of ids) this.told.add(`${player} ${id}`);
+    return this.phones.filter((phone) => fresh.some((one) => one.player === phone.player));
+  }
+  async awake() {
+    const seat = await this.read('u-ada', null);
+    return seat && this.phones.length > 0 ? [seat] : [];
   }
   async admit(_game: string, player: string, user: string) {
     this.users.set(user, player);
   }
   async setClock(_game: string, now: number) {
     this.now = now;
+    this.told.clear();
   }
   async restart() {
     this.state = {};
@@ -112,7 +141,17 @@ class World implements Table, Store, Accounts {
   }
 }
 
+interface Rung {
+  address: string;
+  title: string;
+  body: string;
+}
+
 function open(world = new World()) {
+  const rung: Rung[] = [];
+  const pending: Promise<void>[] = [];
+  /** What the push service of a phone answers, when it is not that everything went well. */
+  const answers = new Map<string, number>();
   const deps: Deps = {
     table: world,
     store: world,
@@ -122,6 +161,14 @@ function open(world = new World()) {
       remove: async () => undefined,
     },
     random: Math.random,
+    ring: ({ address }, text) => {
+      const { notification } = JSON.parse(text) as {
+        notification: { title: string; body: string };
+      };
+      rung.push({ address, title: notification.title, body: notification.body });
+      return Promise.resolve(answers.get(address) ?? 201);
+    },
+    later: (work) => void pending.push(work),
   };
   const server = new Server(deps);
   const ask = async (user: string, body: unknown) => (await server.handle(user, body)).body;
@@ -130,7 +177,12 @@ function open(world = new World()) {
     if (!view) throw new Error('There is no view.');
     return view;
   };
-  return { world, deps, server, ask, view };
+  /** What the phones have shown since the last time. */
+  const heard = async () => {
+    while (pending.length > 0) await pending.pop();
+    return rung.splice(0);
+  };
+  return { world, deps, server, ask, view, heard, answers };
 }
 
 const photo = (id: string) => ({ id, media: 'photo', ext: 'jpg' });
@@ -457,5 +509,162 @@ describe('what is sealed', () => {
     const [story] = (await view('u-ada')).stages[3].challenges;
     expect(story.state).toBe('open');
     expect(story.card?.name).toBeTruthy();
+  });
+});
+
+describe('the notices', () => {
+  const phoneOf = (name: string) => ({
+    address: `https://web.push.apple.com/${name}`,
+    keys: { p256dh: `B${'a'.repeat(86)}`, auth: 'a'.repeat(22) },
+  });
+  /** Everybody with a phone, on the morning of the second day. */
+  async function together() {
+    const table = open();
+    table.world.now = at(2, '07:00');
+    for (const name of ['ada', 'ben', 'cleo', 'dan'])
+      await table.ask(`u-${name}`, { do: 'bell', phone: phoneOf(name) });
+    await table.heard();
+    return table;
+  }
+  const who = (rung: Rung[]) => rung.map(({ address }) => address.split('/').at(-1)).sort();
+
+  it('are signed with one key, made the first time and kept', async () => {
+    const world = new World();
+    const { bell } = await open(world).view('u-ada');
+    expect(bell).toMatch(/^[\w-]{87}$/);
+    expect((await open(world).view('u-ben')).bell).toBe(bell);
+    expect(JSON.stringify(await open(world).view('u-ben'))).not.toContain('"d"');
+  });
+
+  it('greet a new phone, so that somebody sees how they come', async () => {
+    const { ask, heard } = open();
+    await ask('u-ada', { do: 'bell', phone: phoneOf('ada') });
+    expect(await heard()).toEqual([
+      { address: phoneOf('ada').address, title: 'avisos puestos', body: 'así te llegarán' },
+    ]);
+    // It is said again each time that the app starts, and that is not news.
+    await ask('u-ada', { do: 'bell', phone: phoneOf('ada') });
+    expect(await heard()).toEqual([]);
+  });
+
+  it('say what has just opened, and only once', async () => {
+    const { world, server, heard } = await together();
+    await server.round();
+    expect(await heard()).toEqual([]);
+    world.now = at(2, '08:00');
+    await server.round();
+    const rung = await heard();
+    expect(who(rung)).toEqual(['ada', 'ben', 'cleo', 'dan']);
+    expect(rung[0]).toMatchObject({
+      title: 'ya se puede jugar',
+      body: 'a door like you y the hat',
+    });
+    world.now = at(2, '08:05');
+    await server.round();
+    expect(await heard()).toEqual([]);
+  });
+
+  it('call to vote as soon as the last one delivers, and not to them', async () => {
+    const { world, ask, heard } = await together();
+    world.now = at(2, '12:00');
+    for (const name of ['ada', 'ben', 'cleo'])
+      await ask(`u-${name}`, {
+        do: 'deliver',
+        slot: `doors/door/${name}`,
+        entry: photo(`${name}-door`),
+      });
+    expect(await heard()).toEqual([]);
+    await ask('u-dan', { do: 'deliver', slot: 'doors/door/dan', entry: photo('dan-doors') });
+    const rung = await heard();
+    expect(who(rung)).toEqual(['ada', 'ben', 'cleo']);
+    expect(rung[0]).toMatchObject({ title: 'toca votar', body: 'a door like you' });
+    await ask('u-ben', { do: 'tap' });
+    expect(await heard()).toEqual([]);
+  });
+
+  it('put a vote left behind before the new game', async () => {
+    const { world, ask, server, heard } = await together();
+    world.now = at(2, '20:00');
+    await ask('u-ada', { do: 'deliver', slot: 'doors/door/ada', entry: photo('ada-door') });
+    world.now = at(3, '08:00');
+    await server.round();
+    const rung = await heard();
+    const ofBen = rung.find((one) => one.address.endsWith('ben'));
+    expect(ofBen).toMatchObject({
+      title: 'toca votar',
+      body: 'a door like you. después, the question',
+    });
+    // There is nobody else's door for her to vote.
+    expect(rung.find((one) => one.address.endsWith('ada'))?.title).toBe('ya se puede jugar');
+  });
+
+  it('call to solve a story, and not to vote it', async () => {
+    const { world, server, heard } = await together();
+    world.now = at(4, '21:00');
+    await server.round();
+    expect((await heard())[0]).toMatchObject({ title: 'toca resolver', body: 'the parcel' });
+  });
+
+  it.each([404, 410, 403])('forget a phone when its service says %i', async (status) => {
+    const { world, server, heard, answers } = await together();
+    answers.set(phoneOf('ben').address, status);
+    world.now = at(2, '08:00');
+    await server.round();
+    await heard();
+    expect(who(world.phones.map((phone) => ({ ...phone, title: '', body: '' })))).toEqual([
+      'ada',
+      'cleo',
+      'dan',
+    ]);
+  });
+
+  it('keep a phone whose service is only busy', async () => {
+    const { world, server, heard, answers } = await together();
+    answers.set(phoneOf('ben').address, 503);
+    world.now = at(2, '08:00');
+    await server.round();
+    await heard();
+    expect(world.phones).toHaveLength(4);
+  });
+
+  it('stop when somebody asks for it, or leaves', async () => {
+    const { world, ask } = await together();
+    await ask('u-ada', { do: 'quiet', address: phoneOf('ada').address });
+    await ask('u-ben', { do: 'leave' });
+    expect(world.phones.map((phone) => phone.player)).toEqual(['cleo', 'dan']);
+  });
+
+  it('come again when the clock of a rehearsal moves', async () => {
+    const { world, ask, heard } = await together();
+    world.rehearsal = true;
+    for (let i = 0; i < 2; i++) {
+      await ask('u-ada', { do: 'clock', day: 2, time: '09:00' });
+      expect(who(await heard())).toEqual(['ada', 'ben', 'cleo', 'dan']);
+    }
+  });
+
+  it.each([
+    'http://web.push.apple.com/a',
+    'https://evil.example/a',
+    'https://push.apple.com.evil.example/a',
+    'https://127.0.0.1/a',
+    'https://evil.example/?push.apple.com/a',
+  ])('are never sent to %s', async (address) => {
+    const { server, world, heard } = open();
+    const phone = { ...phoneOf('ada'), address };
+    expect((await server.handle('u-ada', { do: 'bell', phone })).status).toBe(400);
+    expect(world.phones).toEqual([]);
+    expect(await heard()).toEqual([]);
+  });
+
+  it.each([
+    'https://web.push.apple.com/QGuQyavXutnMH',
+    'https://fcm.googleapis.com/fcm/send/abc:APA91b',
+    'https://updates.push.services.mozilla.com/wpush/v2/gAAAA',
+    'https://wns2-par02p.notify.windows.com/w/?token=BQYAAAB%2f',
+  ])('know the service of %s', async (address) => {
+    const { ask, world } = open();
+    await ask('u-ada', { do: 'bell', phone: { ...phoneOf('ada'), address } });
+    expect(world.phones).toHaveLength(1);
   });
 });

@@ -1,10 +1,16 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
+import type { Phone } from '../_shared/game/phone.ts';
 import type { State } from '../_shared/game/state.ts';
+import { ring } from '../_shared/push.ts';
 import { enter, fill, Server, type Answer, type Deps, type Seat } from '../_shared/server.ts';
+
+declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void };
 
 const BUCKET = 'media';
 const HOUR = 3600;
 const LARGEST = 400_000;
+/** The hour is not looked at more often than this, whoever asks. */
+const REST = 30_000;
 const HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
@@ -28,6 +34,10 @@ async function call<T>(name: string, values: Record<string, unknown>): Promise<T
 
 const deps: Deps = {
   random: Math.random,
+  later: (work) =>
+    EdgeRuntime.waitUntil(work.catch((error: unknown) => console.error('Afterwards:', error))),
+  // The contact that the push services ask for is the server itself.
+  ring: (phone, text, bell) => ring(phone, text, bell, Deno.env.get('SUPABASE_URL') ?? ''),
   table: {
     read: (user, known) =>
       call<Seat | null>('game_read', {
@@ -52,6 +62,12 @@ const deps: Deps = {
     admit: (game, player, user) => call('game_admit', { which: game, who: player, account: user }),
     setClock: (game, at) => call('game_set_clock', { which: game, moment: new Date(at) }),
     restart: (game) => call('game_restart', { which: game }),
+    bell: (made) => call<string>('game_bell', { made }),
+    hear: (game, player, { address, keys }) =>
+      call<boolean>('game_hear', { which: game, who: player, place: address, secrets: keys }),
+    forget: (address) => call('game_forget', { place: address }),
+    tell: (game, news) => call<(Phone & { player: string })[]>('game_tell', { which: game, news }),
+    awake: () => call<Omit<Seat, 'player'>[]>('game_awake', {}),
   },
   store: {
     async sign(paths) {
@@ -101,6 +117,7 @@ const deps: Deps = {
 };
 
 const server = new Server(deps);
+let lookedAt = 0;
 
 async function answer(request: Request): Promise<Answer> {
   const text = await request.text();
@@ -127,6 +144,11 @@ Deno.serve(async (request) => {
   // For whoever watches from outside. It goes to the database, so it also keeps the project awake.
   if (request.method === 'GET') {
     const isUp = await call<boolean>('game_pulse', {}).catch(() => false);
+    // It is also what the clock of the database calls every few minutes, to tell what has just opened.
+    if (isUp && Date.now() - lookedAt > REST) {
+      lookedAt = Date.now();
+      deps.later(server.round());
+    }
     return new Response(JSON.stringify({ up: isUp }), {
       status: isUp ? 200 : 503,
       headers: HEADERS,

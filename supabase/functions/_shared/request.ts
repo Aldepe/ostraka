@@ -1,4 +1,5 @@
 import { MOST_TAPS, type Action } from './game/act.ts';
+import type { Phone } from './game/phone.ts';
 
 /** What a phone can ask for. Everything that arrives is read here first, and nothing else gets through. */
 export type Request =
@@ -10,6 +11,8 @@ export type Request =
   | { do: 'leave' }
   | { do: 'export' }
   | { do: 'invite'; player: string }
+  | { do: 'bell'; phone: Phone }
+  | { do: 'quiet'; address: string }
   | { do: 'clock'; day: number; time: string }
   | { do: 'restart' };
 
@@ -20,6 +23,9 @@ const NAME = /^[\w-]{1,40}$/;
 const LONGEST_TITLE = 200;
 const SLOT = /^[\w-]{1,40}(\/[\w-]{1,40}){1,2}$/;
 const TIME = /^([01]\d|2\d):[0-5]\d$/;
+/** The push services of the browsers. The server writes to these addresses, so it does not take any other. */
+const PUSH =
+  /^https:\/\/([\w-]+\.)*(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)\/\S{1,1000}$/;
 
 const isFields = (value: unknown): value is Fields =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -56,6 +62,12 @@ export function readRequest(body: unknown): Request | null {
         : null;
     case 'invite':
       return matches(body['player'], NAME) ? { do: 'invite', player: body['player'] } : null;
+    case 'bell': {
+      const phone = readPhone(body['phone']);
+      return phone ? { do: 'bell', phone } : null;
+    }
+    case 'quiet':
+      return matches(body['address'], PUSH) ? { do: 'quiet', address: body['address'] } : null;
     case 'clock':
       return isWhole(body['day'], 1, 60) && matches(body['time'], TIME)
         ? { do: 'clock', day: body['day'], time: body['time'] }
@@ -65,6 +77,14 @@ export function readRequest(body: unknown): Request | null {
       return action ? { do: 'act', action } : null;
     }
   }
+}
+
+/** A point of the curve and sixteen bytes, as the browsers write them. */
+function readPhone(value: unknown): Phone | null {
+  if (!isFields(value) || !matches(value['address'], PUSH) || !isFields(value['keys'])) return null;
+  const { p256dh, auth } = value['keys'];
+  if (!matches(p256dh, /^B[\w-]{86}$/) || !matches(auth, /^[\w-]{22}$/)) return null;
+  return { address: value['address'], keys: { p256dh, auth } };
 }
 
 function readAction(body: Fields): Action | null {

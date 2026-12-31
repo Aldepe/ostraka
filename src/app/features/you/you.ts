@@ -6,12 +6,13 @@ import { BROKEN } from '../../core/words';
 import { Band } from '../../shared/band';
 import { Code } from '../../shared/code';
 import { Lettering } from '../../shared/lettering';
+import { Notices } from '../../shared/notices';
 import { Person } from '../../shared/person';
 
 /** What is only about this player: their other phone, their permissions and how to disappear. */
 @Component({
   selector: 'app-you',
-  imports: [Band, Code, Lettering, Person, RouterLink],
+  imports: [Band, Code, Lettering, Notices, Person, RouterLink],
   template: `
     <app-band name="tongues" [height]="16" />
     @if (game.me(); as me) {
@@ -20,6 +21,11 @@ import { Person } from '../../shared/person';
       @if (game.view()?.host) {
         <a class="action" routerLink="/taller">el taller</a>
       }
+
+      <section>
+        <h2>Avisos</h2>
+        <app-notices />
+      </section>
 
       <section>
         <h2>Entrar desde otro móvil</h2>

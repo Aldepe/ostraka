@@ -2,6 +2,7 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import type { Scene } from '@game/scene';
 import { NoEntry } from '../../core/api';
+import { Bell } from '../../core/bell';
 import { Door } from '../../core/door';
 import { Band } from '../../shared/band';
 import { Drawing } from '../../shared/drawing';
@@ -105,6 +106,7 @@ const DOOR: Scene = {
 })
 export class Enter {
   private readonly door = inject(Door);
+  private readonly bell = inject(Bell);
   private readonly router = inject(Router);
   /** Comes in the address of a personal link. */
   readonly secret = input<string>();
@@ -126,7 +128,9 @@ export class Enter {
     this.problem.set('');
     try {
       await this.door.enter(secret.replaceAll(' ', ''));
-      await this.router.navigate([this.secret() ? '/instalar' : '/'], { replaceUrl: true });
+      // A link is opened in a browser, and a code is written in the app of the home screen.
+      const next = this.secret() ? '/instalar' : this.bell.state() === 'off' ? '/avisos' : '/';
+      await this.router.navigate([next], { replaceUrl: true });
     } catch (error) {
       this.problem.set(
         error instanceof NoEntry

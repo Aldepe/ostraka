@@ -1,0 +1,32 @@
+# Started by hand from the Actions tab.
+name: Go back
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'The one of Cloudflare (wrangler versions list). Empty: the one before'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+
+jobs:
+  back:
+    if: vars.WEB_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: npx --yes wrangler@4.177.0 rollback ${VERSION:+"$VERSION"} --yes --message "Gone back by hand"
+        env:
+          VERSION: ${{ inputs.version }}

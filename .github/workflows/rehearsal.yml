@@ -1,0 +1,40 @@
+# Publishes the app of the rehearsal in GitHub Pages, to try it in real phones without touching the real game.
+name: Rehearsal
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: rehearsal
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    # It does nothing until somebody says so in the variables of the repository.
+    if: vars.REHEARSAL == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      # The page hangs from the name of the repository, and what is kept for no coverage has to know it.
+      - run: npx ng build --configuration staging --base-href "/${GITHUB_REPOSITORY#*/}/" --output-path dist/pages
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/pages/browser
+      - id: pages
+        uses: actions/deploy-pages@v5

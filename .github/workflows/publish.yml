@@ -1,0 +1,50 @@
+# Publishes the version of a tag: v0.1.0, v0.1.1… If the quick look fails, it goes back by itself.
+name: Publish
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+
+jobs:
+  publish:
+    # It does nothing until the address of the app is written in the variables of the repository.
+    if: vars.WEB_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Only what is in main is published
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:demo
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run e2e
+      - run: npm run build
+      - name: Publish
+        run: npx --yes wrangler@4.177.0 deploy --tag "$GITHUB_REF_NAME" --message "$GITHUB_REF_NAME"
+      - name: A quick look
+        id: look
+        run: sleep 15 && node scripts/smoke.mjs "$WEB_URL" "$SERVER_URL"
+        env:
+          WEB_URL: ${{ vars.WEB_URL }}
+          SERVER_URL: ${{ vars.SERVER_URL }}
+      - name: Go back to the one before
+        if: failure() && steps.look.conclusion == 'failure'
+        run: npx --yes wrangler@4.177.0 rollback --yes --message "The quick look at $GITHUB_REF_NAME failed"

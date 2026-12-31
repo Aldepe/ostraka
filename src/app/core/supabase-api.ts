@@ -8,6 +8,12 @@ import { config } from './config';
 import { sendInPieces } from './tus';
 
 const BUCKET = 'media';
+/** The store takes three kinds of file, and a phone may call them by another name. */
+const KINDS: Record<string, string> = {
+  jpg: 'image/jpeg',
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+};
 /** Files smaller than this go in one go. */
 const SMALL = 2 * 1024 * 1024;
 /** A little less than what a signed address lasts. */
@@ -89,9 +95,10 @@ export class SupabaseApi extends Api {
     const [full, thumb] = tickets ?? [];
     if (!full || !thumb) throw new Error('There is no leave to send it.');
     await this.send(thumb, ready.thumb);
-    if (ready.file.size <= SMALL) {
+    const file = ready.file.slice(0, ready.file.size, KINDS[ready.ext]);
+    if (file.size <= SMALL) {
       progress(0.3);
-      await this.send(full, ready.file);
+      await this.send(full, file);
       progress(1);
       return;
     }
@@ -103,7 +110,7 @@ export class SupabaseApi extends Api {
       store,
       config.key,
       { bucket: BUCKET, path: full.path, ticket },
-      ready.file,
+      file,
       before?.at ?? null,
       (at) => this.started.set(ready.id, { at, ticket }),
       progress,

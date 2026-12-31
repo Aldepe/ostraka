@@ -7,8 +7,8 @@ test('the page that is sent by itself works without a server', async ({ page }, 
   const file = info.outputPath('demo.html');
   execFileSync(process.execPath, ['scripts/demo.mjs', '--reuse', '--out', file]);
   await page.goto(pathToFileURL(resolve(file)).href);
-  await page.locator('app-main a').click();
-  await expect(page.locator('app-steps')).toBeVisible();
+  await page.locator('app-home nav a').first().click();
+  await expect(page.locator('app-play')).toBeVisible();
   await page.goBack();
-  await expect(page.locator('app-menu')).toBeVisible();
+  await expect(page.locator('app-home')).toBeVisible();
 });

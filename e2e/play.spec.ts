@@ -1,137 +1,188 @@
 import { expect, test } from './phone';
 
-test('a day is played from the card to the result, one step after another', async ({
+test('the menu has one button for the day and one for each game of somebody', async ({
   page,
   phone,
 }) => {
+  await expect(page.locator('app-home nav a')).toHaveCount(4);
+  await expect(phone.button('JUEGO DEL DÍA')).toContainText('Te toca');
+  await phone.goTo('CLEO AND DAN');
+  await expect(page.getByRole('img', { name: 'LIVING STATUES' })).toBeVisible();
+  await phone.back();
+  await phone.goTo('DAN');
+  await expect(page.getByRole('img', { name: 'THE LOST GLOVE' })).toBeVisible();
+  await phone.back();
+  await phone.goTo('BEN');
+  await expect(page.getByRole('img', { name: 'UMBRELLAS' })).toBeVisible();
+});
+
+test('a day is played from the card to the result', async ({ page, phone }) => {
   await phone.control('02');
-  await expect(page.locator('app-main')).toContainText('Look at who you got');
-  await phone.goTo('A DOOR LIKE YOU');
-  const here = page.locator('app-steps .here');
+  await phone.goTo('JUEGO DEL DÍA');
+  // There is nothing else to press until the card has been seen.
+  await expect(page.locator('app-play').getByRole('button')).toHaveCount(1);
+  await page.getByRole('button', { name: /toca para ver/ }).click();
+  await expect(
+    page.locator('app-secret').getByRole('img', { name: /^(BEN|CLEO|DAN)$/ }),
+  ).toBeVisible();
 
-  await here.getByRole('button', { name: 'see who' }).click();
-  await expect(page.locator('app-secret').getByRole('img', { name: /BEN|CLEO|DAN/ })).toBeVisible();
-  await page.getByRole('button', { name: 'taparlo' }).click();
-
-  await expect(here).toContainText('Find a door');
-  await phone.choose(/subir foto/);
-  await expect(page.getByText('¿Quién sale?')).toBeVisible();
-  await page.getByRole('button', { name: 'Ben', exact: true }).click();
-  await page.getByRole('button', { name: 'subir', exact: true }).click();
-  await expect(page.getByText('subido', { exact: true }).first()).toBeVisible();
-  await expect(page.locator('app-place app-picture img')).toBeVisible();
-  await expect(here).toHaveCount(0);
-  await expect(page.getByText('falta lo de Ben, Cleo y Dan')).toBeVisible();
+  await phone.send('adjuntar the door', 'look at this');
+  await expect(page.locator('app-boxes app-picture img')).toBeVisible();
+  await expect(page.locator('app-friends .done')).toHaveCount(1);
 
   await phone.control('Todos entregan y toca votar');
-  await here.getByRole('link', { name: 'votar' }).click();
-  await expect(page.getByText('es la tuya, no vale')).toBeVisible();
-  await page
-    .getByRole('button', { name: /elegir/ })
-    .first()
-    .click();
-  await page.getByRole('button', { name: 'votar', exact: true }).click();
-  await expect(page.getByText('falta el voto de Ben, Cleo y Dan')).toBeVisible();
+  await page.locator('app-ballot li', { hasText: 'Ben' }).getByRole('button').click();
+  await page.getByRole('button', { name: 'votar esta' }).click();
+  await expect(page.getByText('votado. faltan los demás')).toBeVisible();
+  await expect(page.locator('app-ballot .mine')).toContainText('tu voto');
 
   await phone.control('Todos votan: ver el resultado');
   await expect(page.locator('app-result')).toContainText(/voto/);
 });
 
-test('every challenge explains how it is played', async ({ page, phone }) => {
+test('every game fits in one sentence', async ({ page, phone }) => {
   for (const day of ['01', '02', '03', '04', '05']) {
     await phone.control(day);
-    const links = page.locator('app-menu a[href*="/reto/"]');
-    await expect(links.first()).toBeVisible();
-    const addresses = await links.evaluateAll((all) => all.map((one) => one.getAttribute('href')));
-    for (const address of addresses) {
-      await page.goto(`/${address?.replace(/^.*#/, '#')}`);
-      await expect(page.locator('app-steps li').nth(1)).toBeVisible();
-      await expect(page.getByText('Se acaba')).toBeVisible();
-      await phone.back();
-    }
+    await phone.goTo('JUEGO DEL DÍA');
+    const say = await page.locator('app-play > p').first().innerText();
+    expect(say.length).toBeGreaterThan(20);
+    expect(say.length).toBeLessThanOrEqual(110);
+    await phone.back();
   }
 });
 
-test('the menu says who has something to do', async ({ page, phone }) => {
-  const statues = phone.option('LIVING STATUES');
-  await expect(statues).toContainText('esperando a Cleo y Dan');
+test('the picture of the day is a picture and a button', async ({ page, phone }) => {
+  await phone.goTo('JUEGO DEL DÍA');
+  const copy = page.locator('app-copy');
+  expect((await copy.innerText()).trim()).toBe('adjuntar the copy');
+  await phone.send('adjuntar the copy', 'it was colder than it looks');
+  await expect(copy.locator('app-picture')).toHaveCount(2);
+  await expect(copy).toContainText('it was colder than it looks');
+  await expect(copy.getByRole('button', { name: 'adjuntar the copy' })).toHaveCount(0);
+});
+
+test('two of them copy a picture and the other two give a mark', async ({ page, phone }) => {
   await phone.control('Cleo');
-  await expect(statues).toContainText('te toca');
-  await phone.goTo('LIVING STATUES');
-  await expect(page.locator('app-roles .mine')).toContainText('Tú. The one in front.');
-  await phone.choose(/subir foto/);
-  await page.getByRole('button', { name: 'subir', exact: true }).click();
-  await expect(page.getByText('la original')).toBeVisible();
-  await expect(page.getByText('la vuestra')).toBeVisible();
-  // Now it is the turn of the other two.
+  await phone.goTo('CLEO AND DAN');
+  await phone.send('adjuntar the copy');
   await phone.back();
   await phone.control('Ada');
-  await expect(statues).toContainText('te toca');
-  await phone.goTo('LIVING STATUES');
+  await expect(phone.button('CLEO AND DAN')).toContainText('Te toca');
+  await phone.goTo('CLEO AND DAN');
   await page.getByRole('button', { name: '8', exact: true }).click();
-  await expect(page.getByText('nota media: 8')).toBeVisible();
+  await expect(page.getByText('nota: 8')).toBeVisible();
+  // The one of the day before is still at hand.
   await phone.control('02');
-  await phone.goTo('LIVING STATUES');
-  await expect(page.locator('app-past')).toContainText('the dancers');
+  await phone.goTo('CLEO AND DAN');
+  await page.getByRole('button', { name: 'lunes 1' }).click();
+  await expect(page.getByText(/^nota: /)).toBeVisible();
 });
 
 test('nobody passes to the next day without voting', async ({ page, phone }) => {
   await phone.control('02');
   await phone.control('Todos entregan y toca votar');
   await phone.control('La mañana siguiente, sin haber votado');
-  await expect(page.locator('app-main')).toContainText('se abre cuando votes lo de antes');
-  await page
-    .getByRole('link', { name: /antes de nada, vota/ })
-    .first()
-    .click();
-  await expect(page).toHaveURL(/votar/);
+  await phone.goTo('VOTA LO DE AYER');
+  await expect(page).toHaveURL(/dia\/2/);
+  await expect(page.locator('app-ballot')).toBeVisible();
+  await page.getByRole('link', { name: 'El día siguiente' }).click();
+  await expect(page.getByText('antes, vota lo del otro día')).toBeVisible();
 });
 
-test('the counter is pressed by everybody but the one it counts', async ({ page, phone }) => {
-  const total = page.locator('.count').getByRole('img');
+test('the counter is pressed as many times as somebody wants', async ({ page, phone }) => {
+  await phone.goTo('BEN');
   const more = page.getByRole('button', { name: '+1 umbrella' });
-  await expect(total).toHaveAccessibleName('0');
-  await more.click();
-  await expect(total).toHaveAccessibleName('1');
-  // Twice in a row is the same word heard by two.
+  for (let i = 1; i <= 6; i++) {
+    await more.click();
+    await expect(
+      page.locator('app-counter').getByRole('img', { name: String(i), exact: true }),
+    ).toBeVisible();
+  }
+  await phone.back();
+  await expect(phone.button('BEN').getByRole('img', { name: '6', exact: true })).toBeVisible();
+  // Another one who heard the last one does not count it again.
+  await phone.control('Cleo');
+  await phone.goTo('BEN');
   await more.click();
   await expect(page.getByText('esa ya la ha apuntado otro')).toBeVisible();
-  await expect(total).toHaveAccessibleName('1');
-  await phone.goTo('UMBRELLAS');
-  await expect(page.locator('app-counter li').first()).toContainText('Ada');
-  await expect(more).toBeVisible();
   await phone.control('Ben');
   await expect(more).toHaveCount(0);
 });
 
-test('a card is only for its owner', async ({ page, phone }) => {
-  await phone.goTo('ODD WORDS');
-  await page.getByRole('button', { name: 'see my words' }).click();
-  const mine = await page.locator('app-secret').innerText();
+test('a card is only for its owner, and it is covered again', async ({ page, phone }) => {
+  await phone.goTo('JUEGO DEL DÍA');
+  const secret = page.locator('app-secret');
+  await secret.getByRole('button').click();
+  const mine = await secret.locator('ul').innerText();
   await phone.control('Cleo');
-  await expect(page.locator('.turned')).toHaveCount(0);
-  await page.getByRole('button', { name: 'see my words' }).click();
-  await expect(page.locator('app-secret')).not.toHaveText(mine);
+  await expect(secret.locator('ul')).toHaveCount(0);
+  await secret.getByRole('button').click();
+  await expect(secret.locator('ul')).not.toHaveText(mine);
 });
 
-test('whoever is in a photo can remove it, asking twice', async ({ page, phone }) => {
+test('pointing at somebody takes two touches', async ({ page, phone }) => {
+  await phone.goTo('JUEGO DEL DÍA');
+  await page.locator('app-secret').getByRole('button').click();
+  await page.getByRole('button', { name: 'I caught you' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Dan' }).click();
+  await expect(page.getByText('Dan, pillado')).toBeVisible();
+});
+
+test('somebody is voted by their name', async ({ page, phone }) => {
   await phone.control('02');
-  await phone.goTo('A DOOR LIKE YOU');
-  await phone.choose(/subir foto/);
-  await page.getByRole('button', { name: 'subir', exact: true }).click();
-  await page.locator('app-place app-picture').click();
+  await phone.control('Todos entregan y toca votar');
+  await phone.goTo('JUEGO DEL DÍA');
+  await page.locator('app-ballot li', { hasText: 'Ben' }).getByRole('button').click();
+  await page.getByRole('button', { name: 'votar esta' }).click();
+  // The others are still missing, and nobody waits for them.
+  await expect(page.getByRole('button', { name: /THE HAT/ })).toContainText('te toca');
+  await page.getByRole('button', { name: /THE HAT/ }).click();
+  await page
+    .getByRole('group', { name: 'A quién votas' })
+    .getByRole('button', { name: 'Cleo' })
+    .click();
+  await page.getByRole('button', { name: 'votar a Cleo' }).click();
+  await expect(page.getByText('votado. faltan los demás')).toBeVisible();
+});
+
+test('a story is read, opened with pictures and solved', async ({ page, phone }) => {
+  await phone.control('04');
+  await phone.goTo('JUEGO DEL DÍA');
+  await page.locator('app-secret').getByRole('button').first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'cerrar' }).click();
+  await phone.send(/A clock/);
+  await page.getByRole('button', { name: 'What was on the bench' }).click();
+  await expect(page.getByRole('dialog')).toContainText(/thread/);
+  await page.getByRole('dialog').getByRole('button', { name: 'cerrar' }).click();
+
+  await phone.control('Todos entregan y toca votar');
+  await page.getByRole('link', { name: 'resolver' }).click();
+  await page.getByRole('radio').first().check();
+  await page.getByRole('radio', { name: 'The red one' }).check();
+  await page.getByRole('button', { name: 'responder' }).click();
+  await expect(page.getByText('votado. faltan los demás')).toBeVisible();
+  await phone.control('Todos votan: ver el resultado');
+  await page.getByRole('button', { name: 'qué pasó' }).click();
+  await expect(page.getByRole('dialog')).toContainText(/The bag was/);
+});
+
+test('anybody can remove a photo, asking twice', async ({ page, phone }) => {
+  await phone.goTo('JUEGO DEL DÍA');
+  await phone.send('adjuntar the copy', 'not my best side');
+  await phone.control('Dan');
+  await page.locator('app-copy app-picture').nth(1).click();
+  await expect(page.getByText('Ada: not my best side')).toBeVisible();
   await page.getByRole('button', { name: 'borrar' }).click();
-  await page.getByRole('button', { name: /sí, borrarla/ }).click();
+  await page.getByRole('button', { name: /sí, borrar/ }).click();
   await expect(page.getByText('borrada')).toBeVisible();
-  await expect(page.getByRole('button', { name: /subir foto/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'adjuntar the copy' })).toBeVisible();
 });
 
 test('a file that is not a photo is explained and not sent', async ({ page, phone }) => {
-  await phone.control('02');
-  await phone.goTo('A DOOR LIKE YOU');
+  await phone.goTo('JUEGO DEL DÍA');
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
-    page.getByRole('button', { name: /subir foto/ }).click(),
+    page.getByRole('button', { name: 'adjuntar the copy' }).click(),
   ]);
   await chooser.setFiles({
     name: 'photo.png',
@@ -143,13 +194,12 @@ test('a file that is not a photo is explained and not sent', async ({ page, phon
 
 test('the collage is a secret until the end, and then it can be kept', async ({ page, phone }) => {
   await phone.control('05');
-  await expect(phone.option('COLLAGE FINAL')).toContainText('es secreto hasta el final');
-  await phone.goTo('COLLAGE FINAL');
+  await page.getByRole('link', { name: 'collage final' }).click();
   await expect(page.getByText('Not yet.')).toBeVisible();
   await expect(page.locator('canvas')).toHaveCount(0);
 
   await phone.control('Acabar el viaje');
-  await page.getByRole('link', { name: /ya lo podéis destapar/ }).click();
+  await page.getByRole('link', { name: 'collage final' }).click();
   const [collage] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'guardar el collage' }).click(),

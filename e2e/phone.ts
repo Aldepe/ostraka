@@ -10,15 +10,16 @@ export class Phone {
       Object.defineProperty(navigator, 'canShare', { value: undefined });
     });
     await this.page.goto('/');
-    await expect(this.page.locator('app-main')).toBeVisible();
+    await expect(this.page.locator('app-home nav')).toBeVisible();
   }
 
   /** Presses something in the controls of the demo. */
   async control(name: string): Promise<void> {
     const controls = this.page.locator('app-demo-bar .controls');
-    if (!(await controls.isVisible())) await this.page.locator('app-demo-bar .fold').click();
+    await this.page.locator('app-demo-bar .fold').click();
     await controls.getByRole('button', { name, exact: true }).click();
     await this.page.locator('app-demo-bar .fold').click();
+    await expect(controls).toBeHidden();
   }
 
   /** Chooses a file for a slot, as the camera of the phone would leave it. */
@@ -30,26 +31,30 @@ export class Phone {
     await chooser.setFiles('public/icons/180.png');
   }
 
-  /** Goes from the menu to one of its options, by the name that it has there. */
+  /** Goes in by one of the buttons of the menu. */
   async goTo(title: string): Promise<void> {
-    await this.page
-      .locator('main a')
-      .filter({ has: this.page.getByRole('img', { name: title, exact: true }) })
-      .first()
-      .click();
-    await expect(this.page.locator('app-menu')).toHaveCount(0);
+    await this.button(title).click();
+    await expect(this.page.locator('app-home')).toHaveCount(0);
   }
 
   async back(): Promise<void> {
     await this.page.getByRole('link', { name: 'menú', exact: true }).click();
-    await expect(this.page.locator('app-menu')).toBeVisible();
+    await expect(this.page.locator('app-home')).toBeVisible();
   }
 
-  /** The option of the menu that has this name. */
-  option(title: string) {
+  /** The button of the menu that has this name. */
+  button(title: string) {
     return this.page
-      .locator('app-row')
+      .locator('app-home nav a')
       .filter({ has: this.page.getByRole('img', { name: title, exact: true }) });
+  }
+
+  /** Chooses a picture for a slot and sends it, with or without something written under it. */
+  async send(slot: string | RegExp, title?: string): Promise<void> {
+    await this.choose(slot);
+    if (title) await this.page.getByLabel('Título, si quieres').fill(title);
+    await this.page.getByRole('button', { name: 'subir', exact: true }).click();
+    await expect(this.page.getByText('subido', { exact: true })).toBeVisible();
   }
 }
 

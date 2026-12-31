@@ -1,5 +1,6 @@
 import { act, Refused, type Action } from './act.ts';
 import { instant } from './clock.ts';
+import { newsOf } from './news.ts';
 import { audienceOf, playersOf, schedule, slotsOf } from './plan.ts';
 import { sample } from './sample.ts';
 import { settle, type Random } from './settle.ts';
@@ -84,6 +85,18 @@ function leaks(state: State, seen: View, now: number): string[] {
   return found;
 }
 
+/** What a phone would show on its locked screen and is not in the app. */
+function gossip(state: State, seen: View, now: number): string[] {
+  const titles = new Set(challengesIn(seen).map((one) => one.title.join(' ')));
+  const owed = seen.owed.map((one) => one.title.join(' '));
+  return newsOf(sample, state, now)
+    .filter((news) => news.player === seen.me)
+    .flatMap(({ votes, games }) => [
+      ...games.filter((title) => !titles.has(title)).map((title) => `the game ${title}`),
+      ...votes.filter((title) => !owed.includes(title)).map((title) => `the vote of ${title}`),
+    ]);
+}
+
 function playTrip(seed: number) {
   const random = dice(seed);
   let state = emptyState();
@@ -96,7 +109,7 @@ function playTrip(seed: number) {
         const player = PLAYERS[Math.floor(random() * PLAYERS.length)];
         state = settle(sample, state, now + i * 20_000, random);
         const seen = view(sample, state, player, now + i * 20_000);
-        problems.push(...leaks(state, seen, now));
+        problems.push(...leaks(state, seen, now), ...gossip(state, seen, now + i * 20_000));
         const move = moveOf(seen, random, () => `file-${seed}-${++files}`);
         if (!move) continue;
         try {

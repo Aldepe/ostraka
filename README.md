@@ -10,8 +10,9 @@ An _ostrakon_ is a piece of broken pottery. In ancient Athens people scratched a
 
 ## What it does
 
-- A menu has everything: the challenge of the day, the ones that come back every day, a counter and the album. It says what each person has to do next.
-- Each day opens a challenge. Some deal a secret card, some ask for photos or videos, some end in a vote that is blind until the last one has voted. Its steps are done from the list that explains them.
+- A menu with a button for the game of the day and one for the game of each person. A dot says where something is waiting.
+- Each game is one sentence and the only button that matters now. Some deal a secret card, some ask for photos or videos, some end in a vote that is blind until the last one has voted.
+- Every day there is also a picture to copy, and the copy stays next to it.
 - Nobody starts the next day without voting the one before.
 - Photos are taken with the camera of the phone and wait in a queue when there is no coverage.
 - In the end all of them come together in one picture. Until then it is a secret.

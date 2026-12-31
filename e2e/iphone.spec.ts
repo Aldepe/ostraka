@@ -84,6 +84,9 @@ test('a video is sent with a picture of it', async ({ page, phone }) => {
   expect(isLike(await colourAt(look(page), 0.5, 0.1), CLAY)).toBe(true);
   await page.getByRole('button', { name: 'subir', exact: true }).click();
   await expect(page.getByText('subido', { exact: true })).toBeVisible();
+  // It may wait for a touch to start, and meanwhile its picture is in front.
+  await page.locator('app-boxes app-picture').click();
+  await expect(page.locator('dialog video')).toHaveAttribute('poster', /^blob:/);
 });
 
 test('a video is sent also when the phone saves battery and does not paint it', async ({

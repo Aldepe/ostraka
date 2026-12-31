@@ -9,8 +9,15 @@ import { Picture } from './picture';
   selector: 'app-clip',
   imports: [Caption, Picture],
   template: `
-    @if (address(); as src) {
-      <video [src]="src" controls autoplay playsinline (error)="failed()"></video>
+    @if (addresses(); as open) {
+      <video
+        [src]="open.video"
+        [poster]="open.picture"
+        controls
+        autoplay
+        playsinline
+        (error)="failed()"
+      ></video>
       @if (entry().caption; as caption) {
         <app-caption>{{ caption }}</app-caption>
       }
@@ -53,7 +60,8 @@ export class Clip {
   readonly starts = input(false);
 
   private readonly id = () => this.entry().id;
-  protected readonly address = linkedSignal<string, string | null>({
+  /** The picture stays in front of a video that the phone does not start by itself. */
+  protected readonly addresses = linkedSignal<string, { video: string; picture: string } | null>({
     source: this.id,
     computation: () => null,
   });
@@ -71,14 +79,19 @@ export class Clip {
 
   protected async play(): Promise<void> {
     try {
-      this.address.set(await this.game.address(this.entry(), 'full'));
+      const entry = this.entry();
+      const [video, picture] = await Promise.all([
+        this.game.address(entry, 'full'),
+        this.game.address(entry, 'thumb').catch(() => ''),
+      ]);
+      if (entry.id === this.id()) this.addresses.set({ video, picture });
     } catch {
       this.isLost.set(true);
     }
   }
 
   protected failed(): void {
-    this.address.set(null);
+    this.addresses.set(null);
     this.isLost.set(true);
   }
 }

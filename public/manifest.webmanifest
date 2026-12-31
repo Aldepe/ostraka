@@ -1,0 +1,18 @@
+{
+  "id": "ostraka",
+  "name": "Ostraka",
+  "short_name": "Ostraka",
+  "description": "Un reto al día para un viaje de cuatro.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#190d08",
+  "theme_color": "#190d08",
+  "icons": [
+    { "src": "icons/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

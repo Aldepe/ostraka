@@ -1,0 +1,34 @@
+# Looks at the app every twenty minutes during the trip. When something does not answer the run fails, and GitHub
+# writes an e-mail to whoever looks after the repository.
+name: Watch
+
+on:
+  schedule:
+    # From the day before until the day after. GitHub is not exact with the hours, and here it does not matter.
+    - cron: '*/20 * 22-30 1 *'
+  workflow_dispatch:
+    inputs:
+      web:
+        description: 'The address of the app. Empty: the one of the trip'
+      server:
+        description: 'The address of its server. Empty: the one of the trip'
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    # It does nothing until the address of the app is written in the variables of the repository.
+    if: inputs.web != '' || vars.WEB_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      # One bad moment is not worth an e-mail.
+      - run: for i in 1 2 3; do node scripts/smoke.mjs "$WEB" "$SERVER" && exit 0; sleep 40; done; exit 1
+        env:
+          WEB: ${{ inputs.web || vars.WEB_URL }}
+          SERVER: ${{ inputs.server || vars.SERVER_URL }}

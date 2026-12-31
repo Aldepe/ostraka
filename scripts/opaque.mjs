@@ -1,11 +1,21 @@
 // Fails when a private word is about to enter the public repository.
-// The list lives outside: in OSTRAKA_WORDS (one per line, for the CI) or in the file of OSTRAKA_PRIVATE.
+// The list lives outside, one word per line: in the file of OSTRAKA_PRIVATE or, for the CI, in OSTRAKA_WORDS.
+// That one goes in base64. GitHub hides each line of a secret in its logs, and the holes would tell the words.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const file = join(process.env.OSTRAKA_PRIVATE ?? join('..', 'ostraka-privado'), 'palabras.txt');
-const source = process.env.OSTRAKA_WORDS ?? (existsSync(file) ? readFileSync(file, 'utf8') : '');
+const packed = process.env.OSTRAKA_WORDS?.trim();
+if (packed && Buffer.from(packed, 'base64').toString('base64') !== packed) {
+  console.error('OSTRAKA_WORDS has to be in base64.');
+  process.exit(1);
+}
+const source = packed
+  ? Buffer.from(packed, 'base64').toString('utf8')
+  : existsSync(file)
+    ? readFileSync(file, 'utf8')
+    : '';
 const words = source
   .split(/\r?\n/)
   .map((line) => line.trim())

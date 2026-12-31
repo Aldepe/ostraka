@@ -50,6 +50,9 @@ export async function readVideo(file: File, longest: number | null): Promise<Rea
   video.muted = true;
   video.playsInline = true;
   video.preload = 'auto';
+  // An iPhone only paints the videos that are in the page, even if nobody can see them.
+  video.style.cssText = 'position: fixed; top: 0; width: 2px; height: 2px; opacity: 0';
+  document.body.append(video);
   const address = URL.createObjectURL(file);
   try {
     await soon(
@@ -83,6 +86,7 @@ export async function readVideo(file: File, longest: number | null): Promise<Rea
       seconds: Math.round(seconds),
     };
   } finally {
+    video.remove();
     URL.revokeObjectURL(address);
   }
 }

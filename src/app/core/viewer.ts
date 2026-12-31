@@ -1,16 +1,21 @@
 import { Injectable, signal } from '@angular/core';
 import type { EntryView } from '@game/view';
 
-/** The picture that is open over everything, if there is one. */
+/** What is open over everything. When it can be voted, that is done from there. */
+export interface Shown {
+  entries: EntryView[];
+  ballot?: { challenge: string; option: string; isOwn: boolean };
+}
+
 @Injectable({ providedIn: 'root' })
 export class Viewer {
-  readonly entry = signal<EntryView | null>(null);
+  readonly shown = signal<Shown | null>(null);
 
-  open(entry: EntryView): void {
-    this.entry.set(entry);
+  open(entries: EntryView[], ballot?: Shown['ballot']): void {
+    if (entries.length > 0) this.shown.set({ entries, ballot });
   }
 
   close(): void {
-    this.entry.set(null);
+    this.shown.set(null);
   }
 }

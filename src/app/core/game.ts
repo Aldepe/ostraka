@@ -9,8 +9,7 @@ import {
 } from '@game/view';
 import { Api, NotAllowed, NotIn, type Ready, type Size } from './api';
 import { Queue } from './queue';
-import { statusOf, type Status } from './status';
-import { stepsOf, type Step } from './steps';
+import { todoOf, type Todo } from './todo';
 import { BROKEN, REFUSALS } from './words';
 
 const READ = 'read-cards';
@@ -27,21 +26,10 @@ export class Game {
   readonly notice = signal('');
   readonly busy = signal(false);
   readonly offline = signal(false);
-  /** The day being looked at, when it is not today. */
-  private readonly chosen = signal<number | null>(null);
   /** Secret cards that have already been looked at in this phone. */
   private readonly read = signal(keptList(READ));
 
   readonly me = computed(() => this.player(this.view()?.me ?? ''));
-  readonly stage = computed(() => {
-    const view = this.view();
-    const open = view?.stages.filter((stage) => stage.state !== 'locked') ?? [];
-    return (
-      open.find((stage) => stage.n === this.chosen()) ??
-      open.find((stage) => stage.n === view?.current) ??
-      null
-    );
-  });
 
   private timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -114,12 +102,8 @@ export class Game {
   }
 
   /** Leaves a file on its way. It arrives now or when there is coverage. */
-  async deliver(slot: string, ready: Ready, people: string[]): Promise<void> {
-    await this.queue.add(this.view()?.me ?? '', slot, ready, people);
-  }
-
-  look(day: number): void {
-    this.chosen.set(day === this.view()?.current ? null : day);
+  async deliver(slot: string, ready: Ready, title: string): Promise<void> {
+    await this.queue.add(this.view()?.me ?? '', slot, ready, title);
   }
 
   /** The card of this challenge has been seen, so it does not have to be asked for again. */
@@ -143,17 +127,16 @@ export class Game {
     return view ? challengesIn(view).find((one) => one.id === id) : undefined;
   }
 
-  /** What there is to do in a challenge, and what of it is already done. */
-  steps(challenge: Challenge): Step[] {
-    return stepsOf(challenge, {
-      read: this.read().includes(`${this.view()?.me}/${challenge.id}`),
-      sending: (slot) => slot in this.queue.pending(),
-    });
+  hasRead(challenge: string): boolean {
+    return this.read().includes(`${this.view()?.me}/${challenge}`);
   }
 
-  status(challenge: Challenge): Status {
-    const players = this.view()?.players.map((player) => player.key) ?? [];
-    return statusOf(challenge, this.steps(challenge), players, (key) => this.name(key));
+  /** What this player still has to do in a challenge. */
+  todo(challenge: Challenge): Todo | null {
+    return todoOf(challenge, {
+      read: this.hasRead(challenge.id),
+      sending: (slot) => slot in this.queue.pending(),
+    });
   }
 
   address(entry: Pick<EntryView, 'id' | 'media'>, size: Size): Promise<string> {
@@ -213,7 +196,7 @@ function keptList(name: string): string[] {
 /** Only this app writes it, but one written by an older version could be missing something. */
 function keptView(): View | null {
   const view = kept(LAST) as View | null;
-  return view && Array.isArray(view.stages) && Array.isArray(view.album) && 'collage' in view
+  return view && Array.isArray(view.stages) && Array.isArray(view.album) && 'menu' in view
     ? view
     : null;
 }

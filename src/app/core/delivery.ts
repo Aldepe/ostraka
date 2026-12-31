@@ -4,7 +4,7 @@ import type { Ready } from './api';
 import { BadFile, readPhoto, readVideo, type Trouble } from './files';
 import { Game } from './game';
 
-/** The way of a file from the phone to its place: chosen, reduced, with its people, and sent. */
+/** The way of a file from the phone to its place: chosen, reduced and sent. */
 @Injectable({ providedIn: 'root' })
 export class Delivery {
   private readonly game = inject(Game);
@@ -44,11 +44,11 @@ export class Delivery {
   }
 
   /** Leaves it on its way. The place shows how it goes. */
-  send(people: string[]): void {
+  send(title: string): void {
     const slot = this.slot();
     const ready = this.ready();
     if (!slot || !ready) return;
-    void this.game.deliver(slot.id, ready, people);
+    void this.game.deliver(slot.id, ready, title);
     this.stop();
   }
 

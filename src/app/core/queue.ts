@@ -10,7 +10,7 @@ interface Parcel {
   player: string;
   slot: string;
   ready: Ready;
-  people: string[];
+  title: string;
   at: number;
 }
 
@@ -68,8 +68,8 @@ export class Queue {
     void this.work();
   }
 
-  async add(player: string, slot: string, ready: Ready, people: string[]): Promise<void> {
-    const parcel = { id: ready.id, player, slot, ready, people, at: Date.now() };
+  async add(player: string, slot: string, ready: Ready, title: string): Promise<void> {
+    const parcel = { id: ready.id, player, slot, ready, title, at: Date.now() };
     this.parcels.push(parcel);
     this.show(parcel, null);
     await this.shelf.put(parcel);
@@ -109,12 +109,12 @@ export class Queue {
   }
 
   private async send(parcel: Parcel): Promise<void> {
-    const { ready, slot, people } = parcel;
+    const { ready, slot, title } = parcel;
     this.show(parcel, 0);
     try {
       await this.api.upload(ready, (part) => this.show(parcel, part));
       const { id, media, ext, seconds } = ready;
-      const entry = { id, media, ext, people, ...(seconds ? { seconds } : {}) };
+      const entry = { id, media, ext, title, ...(seconds ? { seconds } : {}) };
       const action: Action = { do: 'deliver', slot, entry };
       const view = await this.api.act(action);
       await this.drop(parcel);

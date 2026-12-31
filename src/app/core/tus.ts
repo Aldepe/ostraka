@@ -1,3 +1,5 @@
+import { MARK, reach } from './reach';
+
 /** The size of each piece. The store asks for exactly this one. */
 export const PIECE = 6 * 1024 * 1024;
 
@@ -24,6 +26,8 @@ export async function sendInPieces(
   const base = `${store}/upload/resumable/sign`;
   const headers = {
     'Tus-Resumable': '1.0.0',
+    // In the address the store would take it for a part of the name of the file.
+    [MARK]: '1',
     'x-signature': ticket,
     'x-upsert': 'true',
     apikey: key,
@@ -37,7 +41,7 @@ export async function sendInPieces(
       contentType: file.type,
       cacheControl: '300',
     };
-    const response = await fetch(base, {
+    const response = await reach(base, {
       method: 'POST',
       headers: {
         ...headers,
@@ -53,7 +57,7 @@ export async function sendInPieces(
   }
   while (offset < file.size) {
     progress(offset / file.size);
-    const response = await fetch(at ?? base, {
+    const response = await reach(at ?? base, {
       method: 'PATCH',
       headers: {
         ...headers,
@@ -71,7 +75,7 @@ export async function sendInPieces(
 
 /** How much of a file has arrived, or null when it has to start again. */
 async function reached(at: string, headers: Record<string, string>): Promise<number | null> {
-  const response = await fetch(at, { method: 'HEAD', headers });
+  const response = await reach(at, { method: 'HEAD', headers });
   const offset = response.headers.get('Upload-Offset');
   return response.ok && offset !== null ? Number(offset) : null;
 }

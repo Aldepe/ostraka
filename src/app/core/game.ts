@@ -47,6 +47,8 @@ export class Game {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private turn: Promise<unknown> = Promise.resolve();
   private isCounting = false;
+  /** How many times the game has been asked for. */
+  private asked = 0;
 
   constructor() {
     this.queue.tell(
@@ -68,12 +70,14 @@ export class Game {
 
   async load(): Promise<void> {
     if (!this.api.isIn()) return;
+    const turn = ++this.asked;
     try {
       this.show(await this.api.view());
       this.offline.set(false);
       void this.sendPresses();
     } catch (error) {
-      this.offline.set(!(error instanceof NotIn));
+      // One that was left hanging says nothing about the ones that came after it.
+      if (turn === this.asked) this.offline.set(!(error instanceof NotIn));
     }
   }
 

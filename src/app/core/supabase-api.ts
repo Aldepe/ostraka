@@ -6,9 +6,12 @@ import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
 import { AlbumCache } from './album-cache';
 import { Api, NoEntry, NotAllowed, NotIn, type Ready, type Size } from './api';
 import { config } from './config';
+import { insist, NoSignal, reach, within } from './reach';
 import { sendInPieces } from './tus';
 
 const BUCKET = 'media';
+/** Where the library keeps the session in the phone. */
+const PASS = 'ostraka';
 /** The store takes three kinds of file, and a phone may call them by another name. */
 const KINDS: Record<string, string> = {
   jpg: 'image/jpeg',
@@ -44,10 +47,11 @@ interface Wanted {
 /** The game that the four share. Everything goes through one function: the phone never touches the tables. */
 @Injectable()
 export class SupabaseApi extends Api {
-  readonly isIn = signal<boolean | null>(null);
+  readonly isIn = signal<boolean | null>(hasPass());
 
   private readonly supabase = createClient(config.url, config.key, {
-    auth: { storageKey: 'ostraka', detectSessionInUrl: false },
+    auth: { storageKey: PASS, detectSessionInUrl: false },
+    global: { fetch: insist },
   });
   private readonly pictures = new AlbumCache();
   private readonly signed = new Map<string, { address: string; at: number }>();
@@ -59,7 +63,6 @@ export class SupabaseApi extends Api {
 
   constructor() {
     super();
-    void this.supabase.auth.getSession().then(({ data }) => this.isIn.set(data.session !== null));
     this.supabase.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT') this.isIn.set(false);
     });
@@ -86,7 +89,7 @@ export class SupabaseApi extends Api {
     if (media === 'video' && size === 'full') return this.sign(id, size);
     const kept = await this.pictures.get(id, size);
     if (kept) return kept;
-    const response = await fetch(await this.sign(id, size));
+    const response = await reach(await this.sign(id, size));
     if (!response.ok) throw new Error(`The store said ${response.status}.`);
     return this.pictures.put(id, size, await response.blob());
   }
@@ -190,15 +193,8 @@ export class SupabaseApi extends Api {
       apikey: config.key,
       'Content-Type': 'application/json',
     };
-    if (needsSession) {
-      const { data } = await this.supabase.auth.getSession();
-      if (!data.session) {
-        this.isIn.set(false);
-        throw new NotIn();
-      }
-      headers['Authorization'] = `Bearer ${data.session.access_token}`;
-    }
-    const response = await fetch(`${config.url}/functions/v1/game`, {
+    if (needsSession) headers['Authorization'] = `Bearer ${await this.pass()}`;
+    const response = await reach(`${config.url}/functions/v1/game`, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
@@ -206,12 +202,26 @@ export class SupabaseApi extends Api {
     });
     const reply = (await response.json()) as Reply;
     if (reply.refused) throw new NotAllowed(reply.refused);
-    if (needsSession && (response.status === 401 || response.status === 403)) {
-      this.isIn.set(false);
-      throw new NotIn();
-    }
+    if (needsSession && response.status === 403) this.isOut();
+    // A pass that is not recognised is changed for another one, for the next time.
+    if (needsSession && response.status === 401) void this.supabase.auth.refreshSession();
     if (needsSession && !response.ok) throw new Error(`The server said ${response.status}.`);
     return reply;
+  }
+
+  /** What says who this is. It lasts for an hour, and to change it for another there has to be a network. */
+  private async pass(): Promise<string> {
+    const limit = navigator.onLine ? 12_000 : 1_500;
+    const { data } = await within(limit, this.supabase.auth.getSession());
+    if (data.session) return data.session.access_token;
+    // Not being able to change it is not the same as not having it.
+    if (hasPass()) throw new NoSignal();
+    return this.isOut();
+  }
+
+  private isOut(): never {
+    this.isIn.set(false);
+    throw new NotIn();
   }
 
   private async send(
@@ -221,7 +231,8 @@ export class SupabaseApi extends Api {
     const { error } = await this.supabase.storage
       .from(BUCKET)
       .uploadToSignedUrl(path, ticket, file, { contentType: file.type, cacheControl: '300' });
-    if (error) throw error;
+    // The library says in this way that nobody has answered.
+    if (error) throw 'originalError' in error ? new NoSignal() : error;
   }
 
   /** Asks for the address of a file. The ones that are asked for at the same time travel together. */
@@ -260,5 +271,14 @@ export class SupabaseApi extends Api {
     this.channel.on('broadcast', { event: 'changed' }, () => this.listener?.());
     await this.supabase.realtime.setAuth();
     this.channel.subscribe();
+  }
+}
+
+/** Whether there is a session in this phone, even if its hour is over. */
+function hasPass(): boolean {
+  try {
+    return localStorage.getItem(PASS) !== null;
+  } catch {
+    return false;
   }
 }

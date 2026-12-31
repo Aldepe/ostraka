@@ -44,6 +44,7 @@ describe('what is worth telling', () => {
       // The pictures of every day are not news.
       ids: ['play/words/1'],
       votes: [],
+      isStory: false,
       games: ['ODD WORDS'],
       day: 1,
     });
@@ -77,6 +78,10 @@ describe('what is worth telling', () => {
     expect(trip.news(at(2, '22:00'))?.votes).toEqual(['THE HAT']);
   });
 
+  it('is the end of a story, that is solved and not voted', () => {
+    expect(new Trip().news(at(4, '21:00'))).toMatchObject({ votes: ['THE PARCEL'], isStory: true });
+  });
+
   it('wakes nobody up: a vote that opens at night is told with the next game', () => {
     const trip = new Trip().doors(at(2, '20:00'), 'ada', 'ben');
     expect(trip.news(at(2, '27:00'))).toBeUndefined();
@@ -85,6 +90,7 @@ describe('what is worth telling', () => {
       player: 'ada',
       ids: ['vote/doors/2', 'play/question/3'],
       votes: ['A DOOR LIKE YOU'],
+      isStory: false,
       games: ['THE QUESTION'],
       // Without that vote there is no new game.
       day: 2,

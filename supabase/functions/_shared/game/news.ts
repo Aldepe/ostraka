@@ -13,6 +13,8 @@ export interface News {
   /** What has to be voted and what can be played, by their titles. */
   votes: string[];
   games: string[];
+  /** The first of those votes is the end of a story, and that is solved. */
+  isStory: boolean;
   /** The day to go to. */
   day: number;
 }
@@ -42,6 +44,7 @@ export function newsOf(content: Content, state: State, now: number): News[] {
         player,
         ids: [...votes.map(nameIt('vote')), ...games.map(nameIt('play'))],
         votes: votes.map(titleOf),
+        isStory: votes.at(0)?.def.vote?.on === 'form',
         games: games.map(titleOf),
         day: first.stage,
       },

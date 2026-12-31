@@ -598,6 +598,13 @@ describe('the notices', () => {
     expect(rung.find((one) => one.address.endsWith('ada'))?.title).toBe('ya se puede jugar');
   });
 
+  it('call to solve a story, and not to vote it', async () => {
+    const { world, server, heard } = await together();
+    world.now = at(4, '21:00');
+    await server.round();
+    expect((await heard())[0]).toMatchObject({ title: 'toca resolver', body: 'the parcel' });
+  });
+
   it.each([404, 410, 403])('forget a phone when its service says %i', async (status) => {
     const { world, server, heard, answers } = await together();
     answers.set(phoneOf('ben').address, status);

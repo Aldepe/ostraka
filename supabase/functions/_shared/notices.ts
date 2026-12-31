@@ -19,11 +19,11 @@ const list = new Intl.ListFormat('es', { type: 'conjunction' });
 const say = (titles: string[]) => list.format(titles.map((one) => one.toLocaleLowerCase('es')));
 
 /** It is read on a locked screen: what there is to do and where, and not a word more. */
-export function noticeOf({ votes, games, day }: News): Notice {
+export function noticeOf({ votes, isStory, games, day }: News): Notice {
   const url = `#/dia/${day}`;
   if (votes.length === 0) return notice('ya se puede jugar', say(games), url);
   const next = games.length > 0 ? `. después, ${say(games)}` : '';
-  return notice('toca votar', `${say(votes)}${next}`, url);
+  return notice(isStory ? 'toca resolver' : 'toca votar', `${say(votes)}${next}`, url);
 }
 
 /** The first one of each phone, so that somebody sees how they come. */

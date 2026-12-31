@@ -30,13 +30,8 @@ import { Person } from '../../shared/person';
       <section>
         <h2>Tus datos</h2>
         <p>
-          La app guarda tu nombre, las fotos y vídeos que subes, lo que votas y cuándo. Lo ven los
-          cuatro y nadie más. No hay publicidad ni nada que te siga, y en el móvil solo queda lo
-          justo para no tener que entrar cada vez.
-        </p>
-        <p>
-          Una foto la puede borrar quien la sube y cualquiera que salga. Las fotos pierden la
-          ubicación antes de salir del móvil.
+          La app guarda tu nombre, lo que subes y lo que votas. Solo lo veis los cuatro, y
+          cualquiera puede borrar una foto. Al subirlas pierden la ubicación.
         </p>
         <button type="button" class="link" (click)="leave()">
           {{ isSure() ? 'sí, borrar todo lo mío y salir' : 'borrar lo mío y salir' }}

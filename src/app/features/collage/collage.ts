@@ -57,10 +57,7 @@ const COVERED: Scene = {
         <h1><app-lettering [lines]="['COLLAGE', 'FINAL']" [size]="34" [painted]="true" /></h1>
         <app-drawing [scene]="covered" />
         <app-band name="zigzag" [height]="11" />
-        <p class="line">{{ collage.line }}</p>
-        <p>
-          Se destapa cuando acabe la última prueba del viaje. Mientras tanto, id subiendo cosas.
-        </p>
+        <p>{{ collage.line }}</p>
         <app-band class="foot" name="rays" [height]="28" />
       }
     }
@@ -80,15 +77,10 @@ const COVERED: Scene = {
       padding: 0 14px;
     }
     p {
-      padding: 10px var(--side) 0;
+      padding: 24px var(--side) 0;
+      font-size: 23px;
       text-align: center;
       text-wrap: balance;
-    }
-    .line {
-      padding-top: 20px;
-      font-size: 22px;
-      font-weight: 700;
-      line-height: 1.2;
     }
     .foot {
       margin-top: auto;

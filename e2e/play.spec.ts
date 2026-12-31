@@ -166,6 +166,37 @@ test('a story is read, opened with pictures and solved', async ({ page, phone })
   await expect(page.getByRole('dialog')).toContainText(/The bag was/);
 });
 
+test('what is closed for a year can be taken to the calendar', async ({ page, phone }) => {
+  await phone.control('05');
+  await phone.goTo('JUEGO DEL DÍA');
+  await expect(page.getByRole('link', { name: 'apuntar en el calendario' })).toHaveCount(0);
+  await phone.choose('grabar your letter', 'e2e/files/clip.webm');
+  await page.getByRole('button', { name: 'subir', exact: true }).click();
+  const link = page.getByRole('link', { name: 'apuntar en el calendario' });
+  await expect(page.getByText('cerrado hasta el 1 de marzo de 2028')).toBeVisible();
+  const day = await link.evaluate((a: HTMLAnchorElement) => fetch(a.href).then((r) => r.text()));
+  expect(day).toContain('SUMMARY:the letter: ya se puede abrir');
+  expect(day).toContain('DTSTART:20280301T120000');
+});
+
+test('a year later, what was closed is there to be seen', async ({ page, phone }) => {
+  await phone.control('05');
+  await phone.control('Los demás entregan lo suyo');
+  await phone.goTo('JUEGO DEL DÍA');
+  await phone.choose('grabar your letter', 'e2e/files/clip.webm');
+  await page.getByRole('button', { name: 'subir', exact: true }).click();
+  await expect(page.getByText('cerrado hasta el 1 de marzo de 2028')).toBeVisible();
+  const letters = page.locator('app-play app-picture');
+  await expect(letters).toHaveCount(0);
+
+  await page.clock.setFixedTime(Date.now() + 365 * 86_400_000);
+  await phone.control('Ben');
+  await expect(page.getByText('cerrado hasta')).toHaveCount(0);
+  await expect(letters).toHaveCount(4);
+  await letters.first().click();
+  await expect(page.getByRole('dialog').locator('video')).toBeVisible();
+});
+
 test('anybody can remove a photo, asking twice', async ({ page, phone }) => {
   await phone.goTo('JUEGO DEL DÍA');
   await phone.send('adjuntar the copy', 'not my best side');

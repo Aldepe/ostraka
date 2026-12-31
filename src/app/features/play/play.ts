@@ -70,8 +70,13 @@ import { Secret } from './secret';
         <app-result [challenge]="one" />
       }
     }
-    @if (closed(); as date) {
-      <p class="small">cerrado hasta el {{ date }}</p>
+    @if (closed(); as letter) {
+      <p class="small">cerrado hasta el {{ letter.day }}</p>
+      @if (letter.calendar; as address) {
+        <a class="action quiet" target="_blank" rel="noopener" [href]="address">
+          apuntar en el calendario
+        </a>
+      }
     }
     <app-point [challenge]="isPointing() ? one : null" (done)="isPointing.set(false)" />
   `,
@@ -137,9 +142,15 @@ export class Play {
     const isLeft = this.game.todo(this.challenge()) !== null;
     return votesAt && votesAt < closesAt && !isLeft ? timeOf(votesAt) : null;
   });
+  /** What has been left closed until another day, that is easy to forget. */
   protected readonly closed = computed(() => {
     const slot = this.challenge().slots.find((one) => one.unlocks && one.mine && one.delivered);
-    return slot?.unlocks ? dateOf(Date.parse(slot.unlocks)) : null;
+    if (!slot?.unlocks) return null;
+    return {
+      day: dateOf(Date.parse(slot.unlocks)),
+      // As a link and not from the program: an installed page of an iPhone does not keep files that it makes.
+      calendar: slot.note ? this.game.calendar(slot.note) : null,
+    };
   });
   protected readonly time = (at: number) => timeOf(at);
 }

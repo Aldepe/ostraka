@@ -33,6 +33,10 @@ function ahead(zone: string, at: number): number {
   return wall - Math.floor(at / 1000) * 1000;
 }
 
+/** The day that it is in a zone at an instant, YYYY-MM-DD. */
+export const dayIn = (zone: string, at: number) =>
+  new Date(at + ahead(zone, at)).toISOString().slice(0, 10);
+
 /** The hours of a trip are always the same few, and they are asked for again and again. */
 const instants = new Map<string, number>();
 

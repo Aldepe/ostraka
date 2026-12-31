@@ -3,11 +3,13 @@ import type { SlotView } from '@game/view';
 import type { Ready } from './api';
 import { BadFile, readPhoto, readVideo, type Trouble } from './files';
 import { Game } from './game';
+import { Slips } from './slips';
 
 /** The way of a file from the phone to its place: chosen, reduced and sent. */
 @Injectable({ providedIn: 'root' })
 export class Delivery {
   private readonly game = inject(Game);
+  private readonly slips = inject(Slips);
 
   readonly slot = signal<SlotView | null>(null);
   readonly ready = signal<Ready | null>(null);
@@ -39,7 +41,9 @@ export class Delivery {
         slot.media === 'photo' ? await readPhoto(file) : await readVideo(file, slot.seconds);
       if (this.slot() === slot) this.ready.set(ready);
     } catch (error) {
-      this.trouble.set(error instanceof BadFile ? error.trouble : 'unreadable');
+      const trouble = error instanceof BadFile ? error.trouble : 'unreadable';
+      this.trouble.set(trouble);
+      if (trouble === 'unreadable') this.slips.note(error, `file ${file.type} ${file.size}`);
     }
   }
 

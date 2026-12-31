@@ -1,5 +1,6 @@
 import { optionsOf } from './act.ts';
-import { instant } from './clock.ts';
+import type { Memo } from './calendar.ts';
+import { dayIn, instant } from './clock.ts';
 import type { Block, ButtonDef, ChallengeDef, Content, ModelDef, VoteDef } from './content.ts';
 import {
   audienceOf,
@@ -63,6 +64,16 @@ export function entriesIn(view: View): Set<string> {
   ];
   return new Set(seen.filter((file) => file !== null).map((file) => file.id));
 }
+
+/** What this player has closed until another day, and when that day is. */
+export const lettersIn = (seen: View, zone: string): { slot: SlotView; memo: Memo }[] =>
+  challengesIn(seen).flatMap(({ title, slots }) =>
+    slots.flatMap((slot) =>
+      slot.unlocks && slot.mine && slot.delivered
+        ? [{ slot, memo: { title: title.join(' '), date: dayIn(zone, Date.parse(slot.unlocks)) } }]
+        : [],
+    ),
+  );
 
 export interface Job {
   id: string;
@@ -135,6 +146,8 @@ export interface SlotView {
   delivered: boolean;
   entry: EntryView | null;
   unlocks: string | null;
+  /** What is asked for to take the day when it opens to the calendar of the phone. */
+  note?: string;
 }
 
 export interface EntryView {

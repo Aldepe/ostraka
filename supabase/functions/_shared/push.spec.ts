@@ -1,4 +1,5 @@
-import { ring, makeBell, passFor, publicPart, wrap } from './push.ts';
+import { makeBell, publicPart } from './bell.ts';
+import { passFor, ring, wrap } from './push.ts';
 
 const from = (text: string) => Buffer.from(text, 'base64url');
 const APPLE = 'https://web.push.apple.com/QABC';

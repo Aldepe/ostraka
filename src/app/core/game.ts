@@ -8,10 +8,12 @@ import {
   type View,
 } from '@game/view';
 import { Api, NotAllowed, NotIn, type Ready, type Size } from './api';
+import { keep, kept, keptList } from './kept';
 import { missing, oneMore, type Presses } from './presses';
 import { Queue } from './queue';
+import { Slips } from './slips';
 import { todoOf, type Todo } from './todo';
-import { BROKEN, REFUSALS } from './words';
+import { REFUSALS, whyNot } from './words';
 
 const READ = 'read-cards';
 const LAST = 'last-view';
@@ -22,6 +24,7 @@ const PRESSES = 'presses';
 export class Game {
   private readonly api = inject(Api);
   private readonly queue = inject(Queue);
+  private readonly slips = inject(Slips);
 
   readonly view = signal<View | null>(null);
   /** Something to tell for a moment. */
@@ -47,6 +50,8 @@ export class Game {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private turn: Promise<unknown> = Promise.resolve();
   private isCounting = false;
+  /** How many times the game has been asked for. */
+  private asked = 0;
 
   constructor() {
     this.queue.tell(
@@ -68,30 +73,32 @@ export class Game {
 
   async load(): Promise<void> {
     if (!this.api.isIn()) return;
+    const turn = ++this.asked;
     try {
       this.show(await this.api.view());
       this.offline.set(false);
       void this.sendPresses();
+      void this.slips.send();
     } catch (error) {
-      this.offline.set(!(error instanceof NotIn));
+      // One that was left hanging says nothing about the ones that came after it.
+      if (turn === this.asked) this.offline.set(!(error instanceof NotIn));
+      this.slips.note(error, 'view');
     }
   }
 
   /** Does something, or says why it cannot be done. Returns whether it was done. */
   async act(action: Action): Promise<boolean> {
-    return this.change(() => this.api.act(action));
+    return this.change(() => this.api.act(action), action.do);
   }
 
-  private change(ask: () => Promise<View>): Promise<boolean> {
+  private change(ask: () => Promise<View>, what: string): Promise<boolean> {
     return this.inTurn(async () => {
       try {
         this.show(await ask());
         this.offline.set(false);
         return true;
       } catch (error) {
-        if (!(error instanceof NotIn)) {
-          this.tell(error instanceof NotAllowed ? REFUSALS[error.reason] : BROKEN);
-        }
+        if (!(error instanceof NotIn)) this.failed(error, what);
         return false;
       }
     });
@@ -107,11 +114,11 @@ export class Game {
 
   /** Moves the clock of a rehearsal for everybody. */
   setClock(day: number, time: string): Promise<boolean> {
-    return this.change(() => this.api.setClock(day, time));
+    return this.change(() => this.api.setClock(day, time), 'clock');
   }
 
   restart(): Promise<boolean> {
-    return this.change(() => this.api.restart());
+    return this.change(() => this.api.restart(), 'restart');
   }
 
   /** One more in the counter. It counts here at once and reaches the server when it can. */
@@ -199,6 +206,17 @@ export class Game {
     return this.api.media(entry, size);
   }
 
+  /** Where the calendar of the phone can take a day from. */
+  calendar(note: string): string {
+    return this.api.calendar(note);
+  }
+
+  /** Says why something could not be done, and writes it down if it is because something is broken. */
+  failed(error: unknown, what: string): void {
+    this.tell(whyNot(error));
+    this.slips.note(error, what);
+  }
+
   tell(text: string): void {
     clearTimeout(this.timer);
     this.notice.set(text);
@@ -227,28 +245,6 @@ export class Game {
     keep(LAST, null);
     keep(READ, []);
   }
-}
-
-function keep(name: string, value: unknown): void {
-  try {
-    if (value === null) localStorage.removeItem(name);
-    else localStorage.setItem(name, JSON.stringify(value));
-  } catch {
-    // Without a store it is only asked for again next time.
-  }
-}
-
-function kept(name: string): unknown {
-  try {
-    return JSON.parse(localStorage.getItem(name) ?? 'null');
-  } catch {
-    return null;
-  }
-}
-
-function keptList(name: string): string[] {
-  const list = kept(name);
-  return Array.isArray(list) ? list.filter((one) => typeof one === 'string') : [];
 }
 
 function keptPresses(): Presses | null {

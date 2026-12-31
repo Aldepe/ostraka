@@ -14,6 +14,7 @@ class Pocket {
   permission: NotificationPermission = 'default';
   answer: NotificationPermission = 'granted';
   kept: object | null = null;
+  address = PHONE.address;
   readonly told: string[] = [];
   /** It is listening to the bell of another server. */
   isTaken = false;
@@ -53,8 +54,8 @@ class Pocket {
 
   keep(): void {
     this.kept = {
-      endpoint: PHONE.address,
-      toJSON: () => ({ endpoint: PHONE.address, keys: PHONE.keys }),
+      endpoint: this.address,
+      toJSON: () => ({ endpoint: this.address, keys: PHONE.keys }),
       unsubscribe: () => {
         this.told.push('unsubscribe');
         this.kept = null;
@@ -91,6 +92,7 @@ async function open() {
   return { bell, heard, quiet, view };
 }
 
+beforeEach(() => localStorage.clear());
 afterEach(() => {
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, 'serviceWorker');
@@ -147,6 +149,35 @@ describe('the bell of a phone', () => {
     await bell.start();
     expect(pocket.told).toEqual(['ask', 'subscribe 65', 'unsubscribe', 'subscribe 65']);
     expect(heard).toEqual([PHONE]);
+  });
+
+  // An iPhone loses it by itself from time to time, and the permission is still there.
+  it('comes back by itself when the phone has lost it', async () => {
+    const pocket = new Pocket();
+    pocket.permission = 'granted';
+    pocket.keep();
+    await open();
+    pocket.kept = null;
+    pocket.address = 'https://web.push.apple.com/b';
+    const { bell, heard, quiet } = await open();
+    expect(pocket.told).toEqual(['subscribe 65']);
+    expect(new Set(heard.map((phone) => phone.address))).toEqual(new Set([pocket.address]));
+    // If the old one were still alive, everything would arrive twice.
+    expect(quiet).toEqual([PHONE.address]);
+    expect(bell.state()).toBe('on');
+  });
+
+  it('does not come back when somebody stopped it', async () => {
+    const pocket = new Pocket();
+    pocket.permission = 'granted';
+    pocket.keep();
+    const before = await open();
+    await before.bell.stop();
+    pocket.told.length = 0;
+    const { bell, heard } = await open();
+    expect(pocket.told).toEqual([]);
+    expect(heard).toEqual([]);
+    expect(bell.state()).toBe('off');
   });
 
   it('stops', async () => {

@@ -9,6 +9,7 @@ import { view, type View } from '@game/view';
 import { Api } from './api';
 import { Game } from './game';
 import { Queue } from './queue';
+import { NoSignal } from './reach';
 
 const NOW = instant(sample.zone, '2027-03-01', '12:00');
 const soon = () => new Promise((resolve) => setTimeout(resolve));
@@ -24,14 +25,14 @@ class SlowApi {
   readonly changes = () => () => undefined;
 
   view(): Promise<View> {
-    return this.isDown ? Promise.reject(new TypeError('No network.')) : Promise.resolve(this.see());
+    return this.isDown ? Promise.reject(new NoSignal()) : Promise.resolve(this.see());
   }
 
   act(action: Action): Promise<View> {
     this.asked.push(action);
     return new Promise((resolve, reject) => {
       this.waiting.push(() => {
-        if (this.isDown) return reject(new TypeError('No network.'));
+        if (this.isDown) return reject(new NoSignal());
         this.somebody('ada', action);
         resolve(this.see());
       });
@@ -132,5 +133,32 @@ describe('what is done while something else is on its way', () => {
     await api.answer();
     expect(await Promise.all(done)).toEqual([true, true]);
     expect(game.challenge('words')?.card?.items?.map((item) => item.done)).toEqual([true, true]);
+  });
+});
+
+describe('without coverage', () => {
+  it('says so, and not that something is broken', async () => {
+    const api = new SlowApi();
+    const game = await open(api);
+    api.isDown = true;
+    const done = game.act({ do: 'tick', challenge: 'words', item: 0, on: true });
+    await soon();
+    await api.answer();
+    expect(await done).toBe(false);
+    expect(game.notice()).toContain('sin cobertura');
+  });
+
+  // An iPhone leaves some requests hanging, and they fail when the next one has already been answered.
+  it('is not what an old request says when a newer one has arrived', async () => {
+    const api = new SlowApi();
+    const game = await open(api);
+    let give = () => undefined as void;
+    const hanging = new Promise<View>((_, reject) => (give = () => reject(new NoSignal())));
+    vi.spyOn(api, 'view').mockReturnValueOnce(hanging);
+    const old = game.load();
+    await game.load();
+    give();
+    await old;
+    expect(game.offline()).toBe(false);
   });
 });

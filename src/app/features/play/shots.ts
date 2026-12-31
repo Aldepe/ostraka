@@ -3,7 +3,7 @@ import type { Challenge } from '@game/view';
 import { Viewer } from '../../core/viewer';
 import { Picture } from '../../shared/picture';
 
-/** The pictures that were for all of them. A touch makes them as large as the phone. */
+/** The pictures and the videos that are for all of them. A touch makes them as large as the phone. */
 @Component({
   selector: 'app-shots',
   imports: [Picture],
@@ -50,9 +50,12 @@ export class Shots {
   protected readonly viewer = inject(Viewer);
   readonly challenge = input.required<Challenge>();
 
-  protected readonly shots = computed(() =>
-    this.challenge()
-      .slots.filter((slot) => slot.owner === null)
-      .flatMap(({ entry }) => (entry ? [entry] : [])),
-  );
+  protected readonly shots = computed(() => {
+    const { slots, ballot, board } = this.challenge();
+    // Where there is something to win, what each one sent is already with their name.
+    const isContest = ballot !== null || board !== null;
+    return slots
+      .filter((slot) => slot.owner === null || !isContest)
+      .flatMap(({ entry }) => (entry ? [entry] : []));
+  });
 }

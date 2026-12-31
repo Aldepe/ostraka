@@ -15,6 +15,13 @@ export interface Ready {
   seconds?: number;
 }
 
+/** Something that has broken, in which version of the app and in which phone. */
+export interface Slip {
+  what: string;
+  build: string;
+  phone: string;
+}
+
 /** What the app needs from the outside. There is a real one and another that lives in the page. */
 export abstract class Api {
   /** Whether somebody has come in. Null while it is not known. */
@@ -38,6 +45,10 @@ export abstract class Api {
   /** Notes a phone, so that it is told what opens. Saying it again changes nothing. */
   abstract hear(phone: Phone): Promise<void>;
   abstract quiet(address: string): Promise<void>;
+  /** Says that something has broken in this phone. */
+  abstract slip(slip: Slip): Promise<void>;
+  /** The address of a day for the calendar, from the note that came with it. */
+  abstract calendar(note: string): string;
   /** Takes away everything that this player sent, and the player too. */
   abstract leave(): Promise<void>;
   /** Only in a rehearsal. */

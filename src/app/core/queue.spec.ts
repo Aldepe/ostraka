@@ -16,7 +16,14 @@ const photo = (id: string): Ready => ({
 class PickyApi {
   readonly taken: string[] = [];
   readonly tried: string[] = [];
+  readonly slips: string[] = [];
+  readonly isIn = () => true;
   refuses: (id: string) => boolean = () => false;
+
+  slip({ what }: { what: string }): Promise<void> {
+    this.slips.push(what);
+    return Promise.resolve();
+  }
 
   upload({ id }: Ready): Promise<void> {
     this.tried.push(id);
@@ -36,6 +43,7 @@ function open(api: PickyApi): Queue {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   // The page of the tests does not have addresses for files.
   URL.createObjectURL = () => 'blob:thumb';
   URL.revokeObjectURL = () => undefined;
@@ -51,6 +59,8 @@ describe('the files that wait for their turn', () => {
     await queue.add('ada', 'statues2/pose', photo('better'), '');
     await vi.waitFor(() => expect(api.taken).toEqual(['good', 'better']));
     expect(Object.keys(queue.pending())).toEqual(['doors/door/ada']);
+    // Nobody would know why it does not arrive.
+    expect(api.slips[0]).toMatch(/^queue jpg 4: Error: The store said 400\./);
   });
 
   it('are not tried again and again without a rest', async () => {

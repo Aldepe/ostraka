@@ -1,5 +1,7 @@
+import { makeBell, publicPart } from './bell.ts';
 import { act, Refused, type Reason } from './game/act.ts';
 import { instant } from './game/clock.ts';
+import { eventFile } from './game/calendar.ts';
 import { check } from './game/check.ts';
 import type { Content } from './game/content.ts';
 import { newsOf, type News } from './game/news.ts';
@@ -7,10 +9,10 @@ import type { Phone } from './game/phone.ts';
 import { modelFile, modelsOf } from './game/plan.ts';
 import { settle } from './game/settle.ts';
 import { emptyState, filesOf, type State } from './game/state.ts';
-import { entriesIn, view, type View } from './game/view.ts';
-import { HELLO, noticeOf, type Notice } from './notices.ts';
-import { makeBell, publicPart } from './push.ts';
-import { readRequest, type Request } from './request.ts';
+import { entriesIn, lettersIn, view, type View } from './game/view.ts';
+import { noteFor, readNote } from './note.ts';
+import { HELLO, noticeOf, slipOf, type Notice } from './notices.ts';
+import { readRequest, type Request, type Slip } from './request.ts';
 import { unseal } from './seal.ts';
 
 /** Where somebody sits: their game as it is right now, and who they are in it. */
@@ -53,6 +55,8 @@ export interface Table {
   forget(address: string): Promise<void>;
   /** Notes what is going to be told, and answers with the phones of whoever did not know some of it. */
   tell(game: string, news: Pick<News, 'player' | 'ids'>[]): Promise<(Phone & { player: string })[]>;
+  /** Notes something that has broken: in the phone of somebody, or here when it is nobody's. */
+  slip(game: string | null, player: string | null, slip: Slip): Promise<void>;
   /** The games of these days that have some phone to tell. */
   awake(): Promise<Omit<Seat, 'player'>[]>;
 }
@@ -100,6 +104,7 @@ export interface Answer {
     faults?: string[];
     left?: boolean;
     heard?: boolean;
+    noted?: boolean;
     copy?: { content: Content; state: State; files: Record<string, string> };
   };
 }
@@ -211,12 +216,23 @@ export class Server {
   private async open(seat: Omit<Seat, 'player'>): Promise<{ content: Content; bell: JsonWebKey }> {
     if (seat.content) {
       const content = seat.seal ? await unseal(seat.content, seat.seal) : seat.content;
-      const kept = seat.bell ?? (await this.deps.table.bell(JSON.stringify(await makeBell())));
-      const bell = JSON.parse(kept) as JsonWebKey;
+      const bell = seat.bell ? (JSON.parse(seat.bell) as JsonWebKey) : await this.bell();
       this.known = { game: seat.game, edition: seat.edition, content, bell };
     }
     if (!this.known) throw new Error('The game has no content.');
     return this.known;
+  }
+
+  /** The first time that somebody asks for it, it is made. */
+  private async bell(): Promise<JsonWebKey> {
+    const made = JSON.stringify(await makeBell());
+    return JSON.parse(await this.deps.table.bell(made)) as JsonWebKey;
+  }
+
+  /** The day of a note as a calendar reads it, or null when this server has not written it. */
+  async calendar(note: string): Promise<string | null> {
+    const memo = await readNote(note, this.known?.bell ?? (await this.bell()));
+    return memo && eventFile(memo, Date.now());
   }
 
   /** Looks at the hour of every game. Somebody has to call it every few minutes. */
@@ -246,6 +262,19 @@ export class Server {
     );
   }
 
+  /** Whoever looks after the game is told once a day of each thing that breaks in the phone of another one. */
+  private async alert(seat: Seat, content: Content, bell: JsonWebKey, what: string): Promise<void> {
+    const host = content.players.find((one) => one.host);
+    if (!host || host.key === seat.player) return;
+    const kind = await hashOf(what.split('\n')[0].replace(/\d+/g, ''));
+    const day = new Date(seat.now).toISOString().slice(0, 10);
+    const news = [{ player: host.key, ids: [`slip/${day}/${kind.slice(0, 12)}`] }];
+    const name = content.players.find((one) => one.key === seat.player)?.name ?? '';
+    for (const phone of await this.deps.table.tell(seat.game, news)) {
+      await this.ring(phone, slipOf(name, what), bell);
+    }
+  }
+
   /** A phone that cannot be told does not stop the others. */
   private async ring(phone: Phone, notification: Notice, bell: JsonWebKey): Promise<void> {
     try {
@@ -268,15 +297,20 @@ export class Server {
     const { table, store, random } = this.deps;
     const before: State = { ...emptyState(), ...seat.state };
     const settled = settle(content, before, seat.now, random);
-    const look = (state: State) =>
-      ok({
+    const look = async (state: State) => {
+      const seen = view(content, state, seat.player, seat.now);
+      for (const { slot, memo } of lettersIn(seen, content.zone)) {
+        slot.note = await noteFor(memo, bell);
+      }
+      return ok({
         view: {
-          ...view(content, state, seat.player, seat.now),
+          ...seen,
           rehearsal: seat.rehearsal,
           channel: `game:${seat.game}`,
           bell: publicPart(bell),
         },
       });
+    };
 
     switch (request.do) {
       case 'view':
@@ -302,6 +336,11 @@ export class Server {
           this.deps.later(this.ring(request.phone, HELLO, bell));
         }
         return ok({ heard: true });
+
+      case 'slip':
+        await table.slip(seat.game, seat.player, request.slip);
+        this.deps.later(this.alert(seat, content, bell, request.slip.what));
+        return ok({ noted: true });
 
       case 'quiet':
         await table.forget(request.address);
@@ -352,10 +391,7 @@ export class Server {
       case 'export': {
         this.onlyHost(content, seat);
         const sealed = (await table.read(user, null))?.content ?? content;
-        const sent = Object.values(before.entries).flatMap((entry) =>
-          Object.values(filesOf(entry)),
-        );
-        const files = await store.sign([...modelsOf(content), ...sent]);
+        const files = await store.sign([...modelsOf(content), ...sentTo(before)]);
         return ok({ copy: { content: sealed, state: before, files } });
       }
 
@@ -377,11 +413,15 @@ export class Server {
         return this.handle(user, { do: 'view' });
       }
 
-      case 'restart':
+      case 'restart': {
         this.onlyHost(content, seat);
         if (!seat.rehearsal) throw new Refused('closed');
+        // Afterwards nobody would know that they are there.
+        const files = [...sentTo(before), ...before.gone];
+        if (files.length > 0) await store.remove(files);
         await table.restart(seat.game);
         return this.handle(user, { do: 'view' });
+      }
     }
   }
 
@@ -402,3 +442,7 @@ export class Server {
     }
   }
 }
+
+/** Every file that the players have sent. */
+const sentTo = ({ entries }: State) =>
+  Object.values(entries).flatMap((entry) => Object.values(filesOf(entry)));

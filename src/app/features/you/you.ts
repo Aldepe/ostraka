@@ -2,7 +2,6 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Door } from '../../core/door';
 import { Game } from '../../core/game';
-import { BROKEN } from '../../core/words';
 import { Band } from '../../shared/band';
 import { Code } from '../../shared/code';
 import { Lettering } from '../../shared/lettering';
@@ -36,8 +35,8 @@ import { Person } from '../../shared/person';
       <section>
         <h2>Tus datos</h2>
         <p>
-          La app guarda tu nombre, lo que subes y lo que votas. Solo lo veis los cuatro, y
-          cualquiera puede borrar una foto. Al subirlas pierden la ubicación.
+          La app guarda tu nombre, lo que subes, lo que votas y lo que le falle en tu móvil. Solo lo
+          veis los cuatro, y cualquiera puede borrar una foto. Al subirlas pierden la ubicación.
         </p>
         <button type="button" class="link" (click)="leave()">
           {{ isSure() ? 'sí, borrar todo lo mío y salir' : 'borrar lo mío y salir' }}
@@ -104,8 +103,8 @@ export class You {
     }
     try {
       await this.door.leave();
-    } catch {
-      this.game.tell(BROKEN);
+    } catch (error) {
+      this.game.failed(error, 'leave');
     }
   }
 }

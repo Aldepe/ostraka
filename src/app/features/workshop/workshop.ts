@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import type { Job } from '@game/view';
 import { Door } from '../../core/door';
 import { Game } from '../../core/game';
-import { BROKEN, dayName } from '../../core/words';
+import { dayName } from '../../core/words';
 import { Band } from '../../shared/band';
 import { Lettering } from '../../shared/lettering';
 
@@ -201,8 +201,8 @@ export class Workshop {
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'text/plain': link })]);
       this.copied.set(player);
-    } catch {
-      this.game.tell(BROKEN);
+    } catch (error) {
+      this.game.failed(error, 'invite');
     }
   }
 

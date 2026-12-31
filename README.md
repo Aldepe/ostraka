@@ -16,6 +16,7 @@ An _ostrakon_ is a piece of broken pottery. In ancient Athens people scratched a
 - Nobody starts the next day without voting the one before.
 - Photos are taken with the camera of the phone and wait in a queue when there is no coverage.
 - A phone can be told when a game opens and when it is time to vote, even with the app closed.
+- What is closed for a year is remembered by the calendar of each phone.
 - In the end all of them come together in one picture. Until then it is a secret.
 
 ## How it is made
@@ -60,12 +61,15 @@ The demo has controls to change of person and of day, and it does not need a ser
 
 To keep a copy of a game, `npm run copy` brings to the computer what has happened and every file, and `npm run fill -- send … --state` goes back to it.
 
-There are three workflows ready to publish, off until somebody writes their variables in the repository:
+There are four workflows, off until somebody writes their variables in the repository:
 
-| Workflow    | What it does                                                                        | It needs                                                                               |
-| ----------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `rehearsal` | What is in `develop`, with the server of the rehearsal, in GitHub Pages             | The variable `REHEARSAL` with a `yes`                                                  |
-| `publish`   | The version of a tag, in Cloudflare. It goes back by itself if the quick look fails | `WEB_URL`, `SERVER_URL`, `CLOUDFLARE_ACCOUNT_ID` and the secret `CLOUDFLARE_API_TOKEN` |
-| `rollback`  | The version before, by hand                                                         | The same                                                                               |
+| Workflow    | What it does                                                                         | It needs                                                                               |
+| ----------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `rehearsal` | What is in `develop`, with the server of the rehearsal, in GitHub Pages              | The variable `REHEARSAL` with a `yes`                                                  |
+| `publish`   | The version of a tag, in Cloudflare. It goes back by itself if the quick look fails  | `WEB_URL`, `SERVER_URL`, `CLOUDFLARE_ACCOUNT_ID` and the secret `CLOUDFLARE_API_TOKEN` |
+| `rollback`  | The version before, by hand                                                          | The same                                                                               |
+| `watch`     | Looks at it every twenty minutes during the trip, and writes when it does not answer | `WEB_URL` and `SERVER_URL`                                                             |
+
+What breaks in the phones and in the server is written down in the table `game.slips`, and the host is told: `select * from game.slips order by at desc`.
 
 How to work here is in [CONTRIBUTING.md](CONTRIBUTING.md).

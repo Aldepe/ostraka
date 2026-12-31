@@ -13,8 +13,16 @@ export type Request =
   | { do: 'invite'; player: string }
   | { do: 'bell'; phone: Phone }
   | { do: 'quiet'; address: string }
+  | { do: 'slip'; slip: Slip }
   | { do: 'clock'; day: number; time: string }
   | { do: 'restart' };
+
+/** Something that has broken in a phone, with which version of the app and in which phone. */
+export interface Slip {
+  what: string;
+  build: string;
+  phone: string;
+}
 
 type Fields = Record<string, unknown>;
 
@@ -31,6 +39,8 @@ const isFields = (value: unknown): value is Fields =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const matches = (value: unknown, shape: RegExp): value is string =>
   typeof value === 'string' && shape.test(value);
+const isText = (value: unknown, longest: number): value is string =>
+  typeof value === 'string' && value.length <= longest;
 const isWhole = (value: unknown, from: number, to: number): value is number =>
   Number.isInteger(value) && Number(value) >= from && Number(value) <= to;
 
@@ -68,6 +78,13 @@ export function readRequest(body: unknown): Request | null {
     }
     case 'quiet':
       return matches(body['address'], PUSH) ? { do: 'quiet', address: body['address'] } : null;
+    case 'slip': {
+      const { slip } = body;
+      if (!isFields(slip)) return null;
+      const { what, build, phone } = slip;
+      if (!isText(what, 2000) || !what || !isText(build, 40) || !isText(phone, 300)) return null;
+      return { do: 'slip', slip: { what, build, phone } };
+    }
     case 'clock':
       return isWhole(body['day'], 1, 60) && matches(body['time'], TIME)
         ? { do: 'clock', day: body['day'], time: body['time'] }

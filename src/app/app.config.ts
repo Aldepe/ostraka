@@ -1,6 +1,7 @@
 import {
   type ApplicationConfig,
   type EnvironmentProviders,
+  ErrorHandler,
   provideBrowserGlobalErrorListeners,
   type Provider,
   type Type,
@@ -14,6 +15,7 @@ import {
 } from '@angular/router';
 import { routes } from './app.routes';
 import { Api } from './core/api';
+import { Breaks } from './core/slips';
 
 export const configFor = (
   api: Type<Api>,
@@ -37,6 +39,7 @@ export const configFor = (
       }),
     ),
     { provide: Api, useClass: api },
+    { provide: ErrorHandler, useClass: Breaks },
     ...more,
   ],
 });

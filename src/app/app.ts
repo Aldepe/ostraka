@@ -8,7 +8,7 @@ import { EXTRA } from './core/extra';
 import { Game } from './core/game';
 import { dayName, OFFLINE } from './core/words';
 import { PictureViewer } from './features/album/viewer';
-import { Deliver } from './features/challenge/deliver';
+import { Deliver } from './features/play/deliver';
 
 @Component({
   selector: 'app-root',
@@ -17,13 +17,34 @@ import { Deliver } from './features/challenge/deliver';
     <ng-container [ngComponentOutlet]="extra" />
     <div class="vase">
       <header>
-        <span>{{ day() }}</span>
+        @if (stage(); as stage) {
+          @let around = days();
+          @if (around.before) {
+            <a [routerLink]="['/dia', around.before]" aria-label="El día anterior">
+              <svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10,2L2,10L10,18" /></svg>
+            </a>
+          }
+          <span>{{ stage }}</span>
+          @if (around.after) {
+            <a [routerLink]="['/dia', around.after]" aria-label="El día siguiente">
+              <svg viewBox="0 0 12 20" aria-hidden="true"><path d="M2,2L10,10L2,18" /></svg>
+            </a>
+          }
+        }
         @if (game.me(); as me) {
-          <a routerLink="/yo" [attr.aria-label]="'Lo tuyo, ' + me.name">{{ me.name }}</a>
+          <a class="me" routerLink="/yo" [attr.aria-label]="'Lo tuyo, ' + me.name">{{ me.name }}</a>
         }
       </header>
       @if (game.offline() && game.view()) {
         <p class="offline" role="status">{{ offline }}</p>
+      }
+      @if (door.isIn() && !game.view()) {
+        @if (game.offline()) {
+          <p class="wait">no llego al servidor. mira si tienes cobertura</p>
+          <button type="button" class="action" (click)="game.load()">probar otra vez</button>
+        } @else {
+          <p class="wait" role="status">cargando</p>
+        }
       }
       <main><router-outlet /></main>
       @if (game.view() && !isMenu()) {
@@ -77,12 +98,15 @@ import { Deliver } from './features/challenge/deliver';
       top: 0;
       z-index: 10;
       display: flex;
-      justify-content: space-between;
-      padding: calc(9px + var(--top)) 24px 10px;
+      align-items: center;
       margin-bottom: 5px;
-      min-height: calc(44px + var(--top));
+      padding: var(--top) 8px 0;
+      min-height: calc(46px + var(--top));
       background: var(--glaze);
       color: var(--white);
+    }
+    header span {
+      padding: 0 12px;
     }
     main {
       display: flex;
@@ -111,12 +135,34 @@ import { Deliver } from './features/challenge/deliver';
     }
     header a {
       display: grid;
-      align-items: center;
-      margin: -9px -24px -10px 0;
-      padding: 0 24px;
+      place-items: center;
+      min-width: 44px;
+      height: 46px;
       color: inherit;
+    }
+    header svg {
+      width: 11px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    header .me {
+      margin-left: auto;
+      padding: 0 12px;
       text-decoration: underline;
       text-underline-offset: 4px;
+    }
+    .wait {
+      padding: 90px var(--side) 20px;
+      font-size: 23px;
+      text-align: center;
+      text-wrap: balance;
+    }
+    .wait + .action {
+      width: calc(100% - 44px);
+      margin: 0 22px;
     }
     nav a {
       flex: 1;
@@ -166,18 +212,19 @@ export class App {
   protected readonly extra = inject(EXTRA, { optional: true });
 
   private readonly router = inject(Router);
-  /** From the menu there is nowhere to go back to. */
-  protected readonly isMenu = toSignal(
+  protected readonly door = inject(Door);
+  private readonly url = toSignal(
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
-      map((event) => event.urlAfterRedirects === '/'),
+      map((event) => event.urlAfterRedirects),
     ),
-    { initialValue: true },
+    { initialValue: '/' },
   );
+  /** From the menu there is nowhere to go back to. */
+  protected readonly isMenu = computed(() => this.url() === '/');
 
   constructor() {
-    const { router } = this;
-    const door = inject(Door);
+    const { router, door } = this;
     // Without a session there is only the door. The address of a personal link is already there.
     effect(() => {
       if (door.isIn() === false && !location.hash.startsWith('#/entrar')) {
@@ -186,9 +233,18 @@ export class App {
     });
   }
 
-  protected readonly day = computed(() => {
+  /** The day that is in front, when it is one of the trip. */
+  private readonly shown = computed(() => Number(/^\/dia\/(\d+)/.exec(this.url())?.[1] ?? 0));
+  protected readonly stage = computed(() => {
     const view = this.game.view();
-    const stage = view?.stages.find((one) => one.n === view.current);
-    return stage ? [dayName(stage.date), stage.place].filter(Boolean).join(', ') : view?.title;
+    const n = this.shown() || view?.current;
+    const stage = view?.stages.find((one) => one.n === n);
+    return stage ? dayName(stage.date) : view?.title;
+  });
+  /** The days next to it that have already come. */
+  protected readonly days = computed(() => {
+    const n = this.shown();
+    const last = this.game.view()?.current ?? 0;
+    return { before: n > 1 ? n - 1 : null, after: n > 0 && n < last ? n + 1 : null };
   });
 }

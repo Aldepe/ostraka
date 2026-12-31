@@ -15,7 +15,9 @@ export type Request =
   | { do: 'quiet'; address: string }
   | { do: 'slip'; slip: Slip }
   | { do: 'clock'; day: number; time: string }
-  | { do: 'restart' };
+  | { do: 'restart' }
+  /** The rehearsal ends and the trip waits for its day. */
+  | { do: 'begin' };
 
 /** Something that has broken in a phone, with which version of the app and in which phone. */
 export interface Slip {
@@ -53,6 +55,7 @@ export function readRequest(body: unknown): Request | null {
     case 'leave':
     case 'export':
     case 'restart':
+    case 'begin':
       return { do: body['do'] };
     case 'media': {
       const { entries } = body;

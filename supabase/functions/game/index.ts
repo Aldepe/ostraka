@@ -67,6 +67,7 @@ const deps: Deps = {
     admit: (game, player, user) => call('game_admit', { which: game, who: player, account: user }),
     setClock: (game, at) => call('game_set_clock', { which: game, moment: new Date(at) }),
     restart: (game) => call('game_restart', { which: game }),
+    begin: (game) => call('game_begin', { which: game }),
     bell: (made) => call<string>('game_bell', { made }),
     hear: (game, player, { address, keys }) =>
       call<boolean>('game_hear', { which: game, who: player, place: address, secrets: keys }),

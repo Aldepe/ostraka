@@ -48,6 +48,8 @@ export interface Table {
   leave(game: string, player: string): Promise<void>;
   setClock(game: string, at: number): Promise<void>;
   restart(game: string): Promise<void>;
+  /** The rehearsal ends: the game starts again, and from now on its clock is the one of the wall. */
+  begin(game: string): Promise<void>;
   /** Keeps the first bell that it is given, and always answers with that one. */
   bell(made: string): Promise<string>;
   /** Notes the phone of somebody. True when it was not known. */
@@ -215,7 +217,9 @@ export class Server {
 
   private async open(seat: Omit<Seat, 'player'>): Promise<{ content: Content; bell: JsonWebKey }> {
     if (seat.content) {
-      const content = seat.seal ? await unseal(seat.content, seat.seal) : seat.content;
+      // In a rehearsal somebody moves the clock to see how the app works, and would spoil what is sealed.
+      const key = seat.rehearsal ? null : seat.seal;
+      const content = key ? await unseal(seat.content, key) : seat.content;
       const bell = seat.bell ? (JSON.parse(seat.bell) as JsonWebKey) : await this.bell();
       this.known = { game: seat.game, edition: seat.edition, content, bell };
     }
@@ -306,6 +310,7 @@ export class Server {
         view: {
           ...seen,
           rehearsal: seat.rehearsal,
+          edition: seat.edition,
           channel: `game:${seat.game}`,
           bell: publicPart(bell),
         },
@@ -413,13 +418,14 @@ export class Server {
         return this.handle(user, { do: 'view' });
       }
 
-      case 'restart': {
+      case 'restart':
+      case 'begin': {
         this.onlyHost(content, seat);
         if (!seat.rehearsal) throw new Refused('closed');
         // Afterwards nobody would know that they are there.
         const files = [...sentTo(before), ...before.gone];
         if (files.length > 0) await store.remove(files);
-        await table.restart(seat.game);
+        await table[request.do](seat.game);
         return this.handle(user, { do: 'view' });
       }
     }

@@ -10,20 +10,22 @@ export interface Content {
   /** Zone of the trip. The clock of the server rules, never the one of a phone. */
   zone: string;
   players: PlayerDef[];
+  /** What is under the button of the day. */
+  menu: ButtonDef[];
   counter?: CounterDef;
   stages: StageDef[];
   /** Challenges that stay open during the whole trip. */
   standing: ChallengeDef[];
-  /** The ones that come back every day, each time with something different. */
-  series?: SeriesDef[];
   /** The whole trip in one picture. Nobody sees it before its time. */
   collage?: CollageDef;
 }
 
-export interface SeriesDef {
-  key: string;
-  title: string[];
-  icon?: Scene;
+/** Whose game it is. What has no button of its own goes inside the day. */
+export interface ButtonDef {
+  title: string;
+  icon: Scene;
+  /** The key of a series or of a challenge of the whole trip, or 'counter'. */
+  to: string;
 }
 
 export interface CollageDef {
@@ -48,9 +50,6 @@ export interface CounterDef {
   about: string;
   /** The person being counted, who cannot press. */
   subject: string;
-  /** How many in one day have consequences. */
-  limit: number;
-  full: string;
   lines: string[];
 }
 
@@ -61,22 +60,21 @@ export interface StageDef {
   /** HH:MM. A 27:00 is three in the morning of the next day. */
   opens: string;
   closes: string;
-  place: string;
   challenges: ChallengeDef[];
 }
 
 export interface ChallengeDef {
   key: string;
   title: string[];
-  line: string;
+  /** What has to be done, in one breath: in the street nobody reads more than that. */
+  how?: string;
+  /** What is said once it is done. */
+  line?: string;
   scene?: Scene;
-  /** A small drawing for the menu. */
-  icon?: Scene;
-  /** The series that it belongs to. */
+  /** The same for all the ones that are one more day of the same thing. */
   series?: string;
-  /** A picture that has to be copied. */
+  /** A picture that has to be copied. It needs no words. */
   model?: ModelDef;
-  how: How;
   /** Later than the stage, HH:MM. */
   opens?: string;
   /** When the vote opens even if somebody has not delivered, HH:MM. */
@@ -98,27 +96,6 @@ export interface ChallengeDef {
   sealed?: string;
 }
 
-/** Plain instructions. They are always shown and never joke. */
-export interface How {
-  /** What each player does, when it is not the same for everybody. */
-  roles?: Record<string, string>;
-  steps: Step[];
-  ends: string;
-  wins?: string;
-}
-
-/** Something to do. With `do`, whoever reads it can do it there and see whether it is done. */
-export type Step =
-  | string
-  | {
-      text: string;
-      /** The key of a slot, or something else that can be done. */
-      do: Doing | (string & {});
-      button?: string;
-    };
-
-export type Doing = 'read' | 'tick' | 'point' | 'papers' | 'vote' | 'score';
-
 export interface ModelDef {
   /** The name of its file in the store, without the end. It says nothing about it. */
   id: string;
@@ -132,16 +109,10 @@ export interface Draw {
   take: number;
 }
 
+/** What each player gets. Its title is the only thing that is read before uncovering it. */
 export type Deal =
-  | {
-      type: 'hand';
-      title: string;
-      note?: Draw;
-      noteTitle?: string;
-      items?: Draw;
-      itemsTitle?: string;
-    }
-  | { type: 'ring'; title: string; note: string }
+  | { type: 'hand'; title: string; items: Draw }
+  | { type: 'ring'; title: string }
   | { type: 'one'; title: string; yes: string; no: string }
   /** One for each player. The caption goes over their file when it is voted. */
   | { type: 'card'; title: string; from: { note: string; caption: string }[] }

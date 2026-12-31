@@ -7,7 +7,9 @@ export interface State {
   ticks: Record<string, Record<string, number[]>>;
   points: Point[];
   votes: Record<string, Record<string, Choice>>;
-  taps: Tap[];
+  /** How many each one has counted, and who was the last. */
+  taps: Record<string, number>;
+  lastTap: { by: string; at: number } | null;
   scores: Record<string, Record<string, number>>;
   /** Challenges that the host sent to another stage. */
   moved: Record<string, number>;
@@ -35,20 +37,15 @@ export interface Entry {
   /** How the file ends. Its name is the id, so it says nothing about who sent it. */
   ext: string;
   seconds?: number;
-  people: string[];
+  /** What whoever sent it wrote under it. */
+  title?: string;
   at: number;
-  remark?: string;
 }
 
 export interface Point {
   challenge: string;
   by: string;
   who: string;
-  at: number;
-}
-
-export interface Tap {
-  by: string;
   at: number;
 }
 
@@ -68,7 +65,8 @@ export const emptyState = (): State => ({
   ticks: {},
   points: [],
   votes: {},
-  taps: [],
+  taps: {},
+  lastTap: null,
   scores: {},
   moved: {},
   skipped: [],

@@ -38,13 +38,12 @@ function moveOf(seen: View, random: Random, name: () => string): Action | null {
   const slot = pick(slots.filter((one) => one.mine && !one.delivered));
   if (slot && random() > 0.25) {
     const ext = slot.media === 'photo' ? 'jpg' : 'mp4';
-    const people = PLAYERS.filter(() => random() > 0.7);
-    return { do: 'deliver', slot: slot.id, entry: { id: name(), media: slot.media, ext, people } };
+    return { do: 'deliver', slot: slot.id, entry: { id: name(), media: slot.media, ext } };
   }
   const entry = slots.find((one) => one.entry)?.entry;
   if (scoring && entry)
     return { do: 'score', entry: entry.id, value: 1 + Math.floor(random() * 10) };
-  if (entry?.canRemove && random() > 0.93) return { do: 'remove', entry: entry.id };
+  if (entry && random() > 0.93) return { do: 'remove', entry: entry.id };
   const who = pick(Object.keys(pointing?.left ?? {}));
   if (who && random() > 0.5) return { do: 'point', challenge: id, who };
   if (card?.items) return { do: 'tick', challenge: id, item: 0, on: random() > 0.3 };

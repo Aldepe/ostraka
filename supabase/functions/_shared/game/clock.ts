@@ -1,5 +1,3 @@
-const HOUR = 3_600_000;
-
 /** Making one is slow, and the hours of a whole trip are read each time that somebody looks. */
 const formats = new Map<string, Intl.DateTimeFormat>();
 
@@ -49,9 +47,4 @@ export function instant(zone: string, date: string, time: string): number {
   const found = wall - ahead(zone, wall - ahead(zone, wall));
   instants.set(key, found);
   return found;
-}
-
-/** The day somebody is living. It ends at five in the morning and not at midnight. */
-export function livedDay(zone: string, at: number): string {
-  return new Date(at + ahead(zone, at) - 5 * HOUR).toISOString().slice(0, 10);
 }

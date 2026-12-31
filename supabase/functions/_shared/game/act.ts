@@ -31,8 +31,7 @@ export interface NewEntry {
   /** How the file ends: the rest of its name is the id. */
   ext: string;
   seconds?: number;
-  /** Who can be seen in it, and so can remove it. */
-  people: string[];
+  title?: string;
 }
 
 export type Reason =
@@ -56,6 +55,7 @@ export class Refused extends Error {
 }
 
 const SAME_TAP = 8_000;
+const LONGEST_TITLE = 80;
 const EXTENSIONS = ['jpg', 'mp4', 'mov'];
 const ID = /^[\w-]{1,64}$/;
 
@@ -91,8 +91,11 @@ export function act(
   switch (action.do) {
     case 'tap': {
       if (!content.counter || content.counter.subject === player) throw new Refused('not_yours');
-      const last = state.taps.at(-1);
-      if (!last || now - last.at >= SAME_TAP) state.taps.push({ by: player, at: now });
+      // Two who hear the same word press at the same time. Whoever presses again has heard another one.
+      const last = state.lastTap;
+      if (last && last.by !== player && now - last.at < SAME_TAP) return before;
+      state.taps[player] = (state.taps[player] ?? 0) + 1;
+      state.lastTap = { by: player, at: now };
       return state;
     }
 
@@ -127,10 +130,10 @@ export function act(
       if (!slot) throw new Refused('not_found');
       if (slot.owner ? slot.owner !== player : !audienceOf(content, def).includes(player))
         throw new Refused('not_yours');
-      const { id, media, ext, seconds, people } = action.entry;
+      const { id, media, ext, seconds } = action.entry;
+      const title = media === 'photo' ? tidy(action.entry.title ?? '') : '';
       if (!ID.test(id) || !EXTENSIONS.includes(ext) || media !== slot.media)
         throw new Refused('bad_choice');
-      if (people.some((one) => !playersOf(content).includes(one))) throw new Refused('bad_choice');
       // A phone that lost the answer sends the same thing again.
       const known = state.entries[id];
       if (known) {
@@ -145,17 +148,17 @@ export function act(
         by: player,
         media,
         ext,
-        people: [...new Set(people)],
         at: now,
         ...(seconds ? { seconds } : {}),
+        ...(title ? { title } : {}),
       };
       return state;
     }
 
     case 'remove': {
       const entry = state.entries[action.entry];
+      // Anybody can: whoever does not like how they look in a picture does not have to ask for it.
       if (!entry) throw new Refused('not_found');
-      if (entry.by !== player && !entry.people.includes(player)) throw new Refused('not_yours');
       delete state.entries[entry.id];
       delete state.scores[entry.id];
       state.gone.push(...Object.values(filesOf(entry)));
@@ -222,6 +225,9 @@ export function act(
     }
   }
 }
+
+/** One line, however it was written. */
+const tidy = (title: string) => title.replace(/\s+/g, ' ').trim().slice(0, LONGEST_TITLE);
 
 /** Turns what the phone sends into who or what was chosen, or refuses it. */
 function readChoice(

@@ -1,24 +1,24 @@
 import type { ChallengeDef, Content } from './content.ts';
+import type { Scene } from './scene.ts';
+
+const one = (clip: string): Scene => ({ w: 100, items: [{ k: 'figure', x: 46, clip }] });
 
 /** The same challenge every day, with another picture to copy. */
-const statue = (n: number, title: string, alt: string): ChallengeDef => ({
-  key: `statue${n}`,
-  series: 'statues',
+const copy = (
+  series: string,
+  n: number,
+  title: string,
+  alt: string,
+  more: Partial<ChallengeDef> = {},
+): ChallengeDef => ({
+  key: `${series}${n}`,
+  series,
   title: [title],
-  line: 'Hold it.',
-  model: { id: `statue-number-${n}`, alt, credit: 'Nobody' },
-  how: {
-    roles: { cleo: 'The one in front.', dan: 'The one behind.' },
-    steps: [
-      { text: 'Cleo and Dan copy the picture.', do: 'pose' },
-      { text: 'Ada and Ben give a mark.', do: 'score' },
-    ],
-    ends: 'At three in the morning.',
-  },
-  audience: ['cleo', 'dan'],
+  model: { id: `${series}-number-${n}`, alt, credit: 'Nobody' },
   slots: [{ key: 'pose', label: 'the copy', media: 'photo' }],
-  scores: true,
+  ...more,
 });
+const pair = { audience: ['cleo', 'dan'], scores: true };
 
 /**
  * An invented game with one challenge for each block of the engine. The tests and the public demo use
@@ -33,13 +33,16 @@ export const sample: Content = {
     { key: 'cleo', name: 'Cleo', wear: ['laurel'] },
     { key: 'dan', name: 'Dan', wear: [] },
   ],
+  menu: [
+    { title: 'CLEO AND DAN', icon: one('statue'), to: 'statues' },
+    { title: 'DAN', icon: one('look'), to: 'glove' },
+    { title: 'BEN', icon: one('despair'), to: 'counter' },
+  ],
   counter: {
     title: 'UMBRELLAS',
     button: '+1 umbrella',
-    about: 'Every time Ben loses an umbrella, anybody else presses.',
+    about: 'Every time Ben loses an umbrella, press.',
     subject: 'ben',
-    limit: 3,
-    full: 'Ben buys the next one.',
     lines: ['One more.', 'Again.'],
   },
   stages: [
@@ -48,38 +51,21 @@ export const sample: Content = {
       date: '2027-03-01',
       opens: '08:00',
       closes: '27:00',
-      place: 'The harbour',
       challenges: [
         {
           key: 'words',
           title: ['ODD WORDS'],
-          line: 'Say them as if nothing happened.',
-          how: {
-            steps: [
-              { text: 'Look at your two words.', do: 'read', button: 'see my words' },
-              {
-                text: 'Say them today in a normal sentence. Tick each one when you have said it.',
-                do: 'tick',
-                button: 'tick one',
-              },
-              { text: 'If you catch somebody, point at them. That is enough.', do: 'point' },
-              { text: 'At night, record ten seconds telling which ones were yours.', do: 'tell' },
+          how: 'Say your two words as if nothing happened. If you catch somebody, point at them.',
+          line: 'Nobody noticed.',
+          scene: {
+            items: [
+              { k: 'figure', x: 90, clip: 'whisper' },
+              { k: 'figure', x: 180, clip: 'look', dir: -1 },
             ],
-            ends: 'When the four videos are in, or at three in the morning.',
-            wins: 'Whoever said the most and was caught the least.',
           },
           deal: {
             type: 'hand',
             title: 'YOUR WORDS',
-            note: {
-              from: [
-                'Whisper one of them.',
-                'Sing one of them.',
-                'Say one twice.',
-                'Say one in a shop.',
-              ],
-              take: 1,
-            },
             items: {
               from: [
                 'lighthouse',
@@ -94,10 +80,13 @@ export const sample: Content = {
               take: 2,
             },
           },
-          pointing: { button: 'I caught', limit: 2 },
-          slots: [{ key: 'tell', label: 'your video', media: 'video', seconds: 10, each: true }],
+          pointing: { button: 'I caught you', limit: 2 },
+          slots: [
+            { key: 'tell', label: 'your confession', media: 'video', seconds: 10, each: true },
+          ],
         },
-        statue(1, 'THE DANCERS', 'Two people of stone who dance.'),
+        copy('together', 1, 'ALL TOGETHER', 'Four people on one bench.'),
+        copy('statues', 1, 'LIVING STATUES', 'Two people of stone who dance.', pair),
       ],
     },
     {
@@ -105,56 +94,35 @@ export const sample: Content = {
       date: '2027-03-02',
       opens: '08:00',
       closes: '27:00',
-      place: 'The old town',
       challenges: [
         {
           key: 'doors',
           title: ['A DOOR', 'LIKE YOU'],
+          how: 'Take a picture of a door that looks like whoever you got.',
           line: 'There is one for everybody.',
-          how: {
-            steps: [
-              { text: 'Look at who you got.', do: 'read', button: 'see who' },
-              { text: 'Find a door that looks like them and take a picture.', do: 'door' },
-              { text: 'When the four are in, vote.', do: 'vote' },
-            ],
-            ends: 'When the four of you have voted.',
-            wins: 'The door with the most votes.',
-          },
-          deal: { type: 'ring', title: 'YOU LOOK FOR', note: 'Find the door of' },
+          deal: { type: 'ring', title: 'YOU GOT' },
           slots: [{ key: 'door', label: 'the door', media: 'photo', each: true }],
           vote: { on: 'authors', ask: 'Which door is the closest?' },
         },
         {
           key: 'hat',
           title: ['THE HAT'],
-          line: 'One of you is wearing it on purpose.',
-          how: {
-            steps: [
-              {
-                text: 'One of you has to blink in one of the pictures of today. See if it is you.',
-                do: 'read',
-                button: 'see my part',
-              },
-              { text: 'A picture of all of you at noon.', do: 'noon' },
-              { text: 'Another one at night.', do: 'night' },
-              { text: 'At ten, vote who it was.', do: 'vote' },
-            ],
-            ends: 'When the four of you have voted.',
-          },
+          how: 'Two pictures of all of you. In one of them, one of you has to blink.',
           votes: '22:00',
           deal: {
             type: 'one',
-            title: 'YOUR PART',
+            title: 'IS IT YOU?',
             yes: 'It is you. Blink once.',
             no: 'It is not you.',
           },
           slots: [
-            { key: 'noon', label: 'At noon', media: 'photo' },
-            { key: 'night', label: 'At night', media: 'photo' },
+            { key: 'noon', label: 'at noon', media: 'photo' },
+            { key: 'night', label: 'at night', media: 'photo' },
           ],
           vote: { on: 'players', ask: 'Who blinked?', caught: 'Caught.', free: 'Got away.' },
         },
-        statue(2, 'THE WRESTLERS', 'Two people of stone who do not let go of each other.'),
+        copy('together', 2, 'ALL TOGETHER', 'Four people inside a phone box.'),
+        copy('statues', 2, 'LIVING STATUES', 'Two people of stone who wrestle.', pair),
       ],
     },
     {
@@ -162,20 +130,12 @@ export const sample: Content = {
       date: '2027-03-03',
       opens: '08:00',
       closes: '27:00',
-      place: 'The market',
       challenges: [
         {
           key: 'question',
           title: ['THE QUESTION'],
-          line: 'Answer seriously.',
-          how: {
-            steps: [
-              { text: 'Look at your question.', do: 'read', button: 'see my question' },
-              { text: 'Record your answer.', do: 'answer' },
-              { text: 'Vote for the funniest.', do: 'vote' },
-            ],
-            ends: 'When the four of you have voted.',
-          },
+          how: 'Record yourself answering your question, very seriously.',
+          line: 'Recorded.',
           deal: {
             type: 'card',
             title: 'YOUR QUESTION',
@@ -196,26 +156,11 @@ export const sample: Content = {
       date: '2027-03-04',
       opens: '08:00',
       closes: '27:00',
-      place: 'The station',
       challenges: [
         {
           key: 'parcel',
           title: ['THE PARCEL'],
-          line: 'It was on the bench at ten.',
-          how: {
-            steps: [
-              {
-                text: 'Each of you is somebody in the story. Read who you are.',
-                do: 'read',
-                button: 'see who I am',
-              },
-              { text: 'Every picture opens a paper.', do: 'papers' },
-              'You can lie. The papers cannot.',
-              { text: 'At nine, answer who took it and in what.', do: 'vote' },
-            ],
-            ends: 'When the four of you have answered.',
-            wins: 'Whoever gets the most right.',
-          },
+          how: 'Read who you are. Every picture opens a paper. At nine, say who took it.',
           votes: '21:00',
           deal: {
             type: 'parts',
@@ -314,19 +259,12 @@ export const sample: Content = {
       date: '2027-03-05',
       opens: '08:00',
       closes: '27:00',
-      place: 'The way home',
       challenges: [
         {
           key: 'letter',
           title: ['THE LETTER'],
-          line: 'For later.',
-          how: {
-            steps: [
-              { text: 'Record one minute for yourself.', do: 'letter' },
-              'It closes until next year.',
-            ],
-            ends: 'When the four are in.',
-          },
+          how: 'Record one minute for yourself. Nobody sees it until next year.',
+          line: 'Closed.',
           unlocks: '2028-03-01T08:00:00Z',
           slots: [{ key: 'letter', label: 'your letter', media: 'video', seconds: 60, each: true }],
         },
@@ -337,19 +275,11 @@ export const sample: Content = {
     {
       key: 'glove',
       title: ['THE LOST GLOVE'],
-      line: 'It is somewhere.',
-      how: {
-        steps: [
-          { text: 'Dan takes a picture of the glove that he lost.', do: 'glove' },
-          'If there is no picture on the last day, he loses.',
-        ],
-        ends: 'On the last day.',
-      },
+      how: 'Dan has five days to take a picture of the glove that he lost.',
       audience: ['dan'],
       slots: [{ key: 'glove', label: 'the glove', media: 'photo' }],
       outcome: { none: 'No glove.', some: 'There it was.' },
     },
   ],
-  series: [{ key: 'statues', title: ['LIVING STATUES'] }],
   collage: { after: 'letter', line: 'Not yet.' },
 };

@@ -1,10 +1,14 @@
-import type { ChallengeDef, Content, Doing } from './content.ts';
+import type { ChallengeDef, Content } from './content.ts';
+
+/** What fits in two lines of a phone. */
+const LONGEST = 110;
 
 /** Reads some content before it is used and says everything that is wrong, in plain words. */
 export function check(content: Content): string[] {
   const wrong: string[] = [];
   const players = content.players.map((player) => player.key);
   const seen = new Set<string>();
+  const series = new Set<string>();
 
   const challenge = (def: ChallengeDef) => {
     const say = (text: string) => wrong.push(`${def.key}: ${text}`);
@@ -12,13 +16,11 @@ export function check(content: Content): string[] {
       say('the key can only have small letters, numbers and dashes');
     if (seen.has(def.key)) say('the key is repeated');
     seen.add(def.key);
+    if (def.series) series.add(def.series);
     if (def.title.length === 0) say('it has no title');
-    if (def.how.steps.length < 2 || !def.how.ends)
-      say('it does not explain how it is played and when it ends');
-    if (def.series && !content.series?.some((one) => one.key === def.series))
-      say(`the series ${def.series} does not exist`);
-    for (const player of Object.keys(def.how.roles ?? {}))
-      if (!players.includes(player)) say(`${player} has a role and is not a player`);
+    if (!def.how && !def.model) say('it does not say what has to be done');
+    if ((def.how?.length ?? 0) > LONGEST)
+      say(`nobody is going to read ${def.how?.length} letters, and ${LONGEST} are enough`);
     if (def.model && !/^[\w-]{8,64}$/.test(def.model.id))
       say('the name of its picture needs between 8 and 64 letters or numbers');
     if (def.sealed) return;
@@ -30,35 +32,8 @@ export function check(content: Content): string[] {
     if (slots.size !== (def.slots ?? []).length) say('two slots have the same key');
 
     const { deal, vote } = def;
-    const can: Record<Doing, boolean> = {
-      read: deal !== undefined,
-      tick: deal?.type === 'hand' && deal.items !== undefined,
-      point: def.pointing !== undefined,
-      papers: (def.papers ?? []).length > 0,
-      vote: vote !== undefined,
-      score: def.scores === true,
-    };
-    const steps = def.how.steps.filter((step) => typeof step !== 'string');
-    for (const step of steps) {
-      if (!slots.has(step.do) && !can[step.do as Doing])
-        say(`a step asks for ${step.do} and there is nothing to do it with`);
-      if (['read', 'tick'].includes(step.do) && !step.button)
-        say(`the step to ${step.do} does not say what is in its button`);
-    }
-    for (const needed of [...slots, ...Object.keys(can).filter((key) => can[key as Doing])]) {
-      // The photos that open a paper are asked for next to it.
-      if (def.papers?.some((paper) => paper.needs === needed)) continue;
-      if (!steps.some((step) => step.do === needed)) say(`no step says when to do ${needed}`);
-    }
-    if (deal?.type === 'hand') {
-      for (const [name, pile] of [
-        ['notes', deal.note],
-        ['items', deal.items],
-      ] as const) {
-        if (pile && new Set(pile.from).size < pile.take * audience.length)
-          say(`there are not enough ${name} for everybody`);
-      }
-    }
+    if (deal?.type === 'hand' && new Set(deal.items.from).size < deal.items.take * audience.length)
+      say('there are not enough items for everybody');
     if (deal?.type === 'card' && deal.from.length < audience.length)
       say('there are not enough cards for everybody');
     if (deal?.type === 'ring' && audience.length < 2) say('a ring needs two players');
@@ -105,6 +80,13 @@ export function check(content: Content): string[] {
 
   for (const stage of content.stages) stage.challenges.forEach(challenge);
   content.standing.forEach(challenge);
+  const places = new Set([
+    ...series,
+    ...content.standing.map((def) => def.key),
+    ...(content.counter ? ['counter'] : []),
+  ]);
+  for (const { title, to } of content.menu)
+    if (!places.has(to)) wrong.push(`menu: the button ${title} goes nowhere`);
   if (content.collage && !seen.has(content.collage.after))
     wrong.push('collage: the challenge that opens it does not exist');
   if (content.counter && !players.includes(content.counter.subject))

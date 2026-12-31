@@ -46,12 +46,9 @@ function draw(deal: Deal, players: string[], random: Random): Drawn {
 
   switch (deal.type) {
     case 'hand': {
-      const notes = shuffle(deal.note?.from ?? [], random);
-      const items = shuffle(deal.items?.from ?? [], random);
-      const take = deal.items?.take ?? 0;
-      return {
-        hands: each((_, i) => ({ note: notes[i], items: items.slice(i * take, (i + 1) * take) })),
-      };
+      const { from, take } = deal.items;
+      const items = shuffle(from, random);
+      return { hands: each((_, i) => ({ items: items.slice(i * take, (i + 1) * take) })) };
     }
     case 'ring': {
       const ring = shuffle(players, random);

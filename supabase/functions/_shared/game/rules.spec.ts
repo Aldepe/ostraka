@@ -1,5 +1,5 @@
 import { act, Refused } from './act.ts';
-import { instant, livedDay } from './clock.ts';
+import { instant } from './clock.ts';
 import type { Content } from './content.ts';
 import { sample } from './sample.ts';
 import { settle } from './settle.ts';
@@ -51,12 +51,12 @@ class Table {
     return found;
   }
   private files = 0;
-  deliver(player: string, slot: string, id = `file-${++this.files}`, people: string[] = []) {
+  deliver(player: string, slot: string, id = `file-${++this.files}`, title?: string) {
     const media = /tell|answer|letter/.test(slot) ? 'video' : 'photo';
     return this.do(player, {
       do: 'deliver',
       slot,
-      entry: { id, media, ext: media === 'video' ? 'mp4' : 'jpg', people },
+      entry: { id, media, ext: media === 'video' ? 'mp4' : 'jpg', title },
     });
   }
   everyone(slot: string) {
@@ -85,10 +85,6 @@ describe('the clock', () => {
       '2027-07-01T05:00:00.000Z',
     );
   });
-  it('ends a day at five in the morning', () => {
-    expect(livedDay('Europe/Athens', at(1, '28:59'))).toBe('2027-03-01');
-    expect(livedDay('Europe/Athens', at(1, '29:01'))).toBe('2027-03-02');
-  });
 });
 
 describe('what a stage lets see', () => {
@@ -104,7 +100,6 @@ describe('what a stage lets see', () => {
     // The host sees their titles, to be able to move them. Nobody else sees even that.
     expect(JSON.stringify({ ...seen, workshop: null })).not.toContain('A DOOR');
     expect(JSON.stringify(new Table().see('ben'))).not.toContain('A DOOR');
-    expect(seen.stages[1].place).toBe('');
     expect(seen.stages[1].challenges).toEqual([]);
   });
   it('opens on time', () => {
@@ -122,9 +117,7 @@ describe('what a stage lets see', () => {
       [4, 'parcel'],
       [5, 'letter'],
     ] as const) {
-      const how = table.go(day, '10:00').challenge('ada', key).how;
-      expect(how?.steps.length).toBeGreaterThan(1);
-      expect(how?.ends).toBeTruthy();
+      expect(table.go(day, '10:00').challenge('ada', key).how).toBeTruthy();
     }
   });
 });
@@ -222,7 +215,7 @@ describe('delivering', () => {
         new Table().do('ada', {
           do: 'deliver',
           slot: 'words/tell/ada',
-          entry: { id, media, ext, people: [] },
+          entry: { id, media, ext },
         }),
       );
     expect(send('ok', 'video', 'mov')).toBe('accepted');
@@ -237,12 +230,22 @@ describe('delivering', () => {
   it('does not accept anything for a day that has not come', () => {
     expect(refused(() => new Table().deliver('ada', 'doors/door/ada'))).toBe('closed');
   });
-  it('lets whoever is in the picture remove it, and nobody else', () => {
-    const table = new Table().deliver('ada', 'words/tell/ada', 'pic', ['cleo']);
-    expect(refused(() => table.do('dan', { do: 'remove', entry: 'pic' }))).toBe('not_yours');
+  it('lets anybody remove a picture, without asking whoever sent it', () => {
+    const table = new Table().deliver('ada', 'words/tell/ada', 'pic');
     table.do('cleo', { do: 'remove', entry: 'pic' });
     expect(table.state.entries).toEqual({});
     expect(table.state.gone).toEqual(['pic.mp4', 'pic.thumb.jpg']);
+  });
+  it('keeps what whoever sent a picture wrote under it, in one line', () => {
+    const table = new Table().deliver('ada', 'together1/pose', 'pic', '  look\n at   this ');
+    expect(table.see('ben').album[0].title).toBe('look at this');
+    table.now += 1_000;
+    table.deliver('cleo', 'statues1/pose', 'long', 'x'.repeat(200));
+    expect(table.see('ben').album[0].title).toHaveLength(80);
+  });
+  it('does not take a title for a video, that already has the one of the game', () => {
+    const table = new Table().deliver('ada', 'words/tell/ada', 'clip', 'my words');
+    expect(table.see('ada').album[0].title).toBeNull();
   });
 });
 
@@ -476,17 +479,19 @@ describe('the counter', () => {
     expect(table.see('ada').counter?.total).toBe(1);
     table.now += 9_000;
     table.do('cleo', { do: 'tap' });
-    expect(table.see('dan').counter).toMatchObject({ total: 2, today: 2, by: { ada: 1, cleo: 1 } });
+    expect(table.see('dan').counter).toMatchObject({ total: 2, by: { ada: 1, cleo: 1 } });
   });
-  it('starts again every day but keeps the total', () => {
-    const table = new Table().do('ada', { do: 'tap' }).go(2, '10:00').do('ada', { do: 'tap' });
-    expect(table.see('ada').counter).toMatchObject({ total: 2, today: 1 });
+  it('lets the same person press as many times as they want, one after another', () => {
+    const table = new Table();
+    for (let i = 0; i < 50; i++) table.do('ada', { do: 'tap' });
+    expect(table.see('ada').counter?.total).toBe(50);
+    expect(JSON.stringify(table.state).length).toBeLessThan(2000);
   });
 });
 
 describe('marks', () => {
   it('come from the ones who do not deliver', () => {
-    const table = new Table().deliver('cleo', 'statue1/pose', 'pose');
+    const table = new Table().deliver('cleo', 'statues1/pose', 'pose');
     table
       .do('ada', { do: 'score', entry: 'pose', value: 8 })
       .do('ben', { do: 'score', entry: 'pose', value: 5 });
@@ -496,7 +501,7 @@ describe('marks', () => {
     expect(refused(() => table.do('ada', { do: 'score', entry: 'pose', value: 11 }))).toBe(
       'bad_choice',
     );
-    expect(table.challenge('ada', 'statue1').slots[0].entry?.score).toEqual({
+    expect(table.challenge('ada', 'statues1').slots[0].entry?.score).toEqual({
       mine: 8,
       average: 6.5,
       count: 2,
@@ -525,9 +530,7 @@ describe('what comes encrypted', () => {
       stages: [
         {
           ...sample.stages[0],
-          challenges: [
-            { key: 'words', title: [], line: '', how: { steps: [], ends: '' }, sealed: 'xxxx' },
-          ],
+          challenges: [{ key: 'words', title: [], how: 'Wait.', sealed: 'xxxx' }],
         },
       ],
     };
@@ -554,20 +557,14 @@ describe('something that can be lost', () => {
 });
 
 describe('a challenge that comes back every day', () => {
-  it('carries the name of its series, and the picture to copy only when its day comes', () => {
+  it('brings the picture to copy only when its day comes', () => {
     const table = new Table();
-    expect(table.challenge('ada', 'statue1')).toMatchObject({
-      series: { key: 'statues', title: ['LIVING STATUES'] },
-      model: { id: 'statue-number-1' },
+    expect(table.challenge('ada', 'statues1')).toMatchObject({
+      series: 'statues',
+      model: { id: 'statues-number-1' },
     });
-    expect(entriesIn(table.see('ada'))).toEqual(new Set(['statue-number-1']));
-    expect(entriesIn(table.go(2, '10:00').see('ada'))).toContain('statue-number-2');
-  });
-  it('says what each player does', () => {
-    expect(new Table().challenge('dan', 'statue1').how?.roles).toEqual([
-      { player: 'cleo', text: 'The one in front.' },
-      { player: 'dan', text: 'The one behind.' },
-    ]);
+    expect(entriesIn(table.see('ada'))).toEqual(new Set(['together-number-1', 'statues-number-1']));
+    expect(entriesIn(table.go(2, '10:00').see('ada'))).toContain('statues-number-2');
   });
 });
 

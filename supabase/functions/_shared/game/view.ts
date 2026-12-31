@@ -1,6 +1,6 @@
 import { optionsOf } from './act.ts';
-import { instant, livedDay } from './clock.ts';
-import type { Block, ChallengeDef, Content, How, ModelDef, VoteDef } from './content.ts';
+import { instant } from './clock.ts';
+import type { Block, ButtonDef, ChallengeDef, Content, ModelDef, VoteDef } from './content.ts';
 import {
   audienceOf,
   entryIn,
@@ -26,6 +26,7 @@ export interface View {
   me: string;
   host: boolean;
   players: PlayerView[];
+  menu: ButtonDef[];
   stages: StageView[];
   /** The last stage that has opened, or 0 before the first one. */
   current: number;
@@ -80,7 +81,6 @@ export interface PlayerView {
 export interface StageView {
   n: number;
   date: string;
-  place: string;
   opensAt: number;
   state: 'locked' | 'open' | 'over';
   challenges: Challenge[];
@@ -90,13 +90,11 @@ export interface Challenge {
   id: string;
   state: Phase | 'gated';
   title: string[];
+  how: string;
   line: string;
   scene: Scene | null;
-  icon: Scene | null;
-  /** The ones of the same series share its key and its title. */
-  series: { key: string; title: string[] } | null;
+  series: string | null;
   model: ModelDef | null;
-  how: HowView | null;
   opensAt: number;
   votesAt: number | null;
   closesAt: number;
@@ -114,28 +112,12 @@ export interface Challenge {
   outcome: string | null;
 }
 
-export interface HowView {
-  roles: { player: string; text: string }[];
-  steps: StepView[];
-  ends: string;
-  wins: string | null;
-}
-
-export interface StepView {
-  text: string;
-  /** What is done in it: the key of a slot, or read, tick, point, papers, vote or score. */
-  do: string | null;
-  button: string | null;
-}
-
 export interface Card {
   title: string;
   name?: string;
   note?: string;
-  noteTitle?: string;
   target?: string;
   items?: { text: string; done: boolean }[];
-  itemsTitle?: string;
   pages?: { title: string; body: Block[] }[];
 }
 
@@ -160,11 +142,10 @@ export interface EntryView {
   mine: boolean;
   media: 'photo' | 'video';
   seconds: number | null;
-  people: string[];
   at: number;
+  /** What the game puts over it, and what whoever sent it wrote under it. */
   caption: string | null;
-  remark: string | null;
-  canRemove: boolean;
+  title: string | null;
   score: { mine: number | null; average: number; count: number } | null;
 }
 
@@ -221,10 +202,7 @@ export interface CounterView {
   title: string;
   button: string;
   about: string;
-  subject: string;
   total: number;
-  today: number;
-  limit: number;
   canTap: boolean;
   line: string;
   by: Record<string, number>;
@@ -237,11 +215,10 @@ export function view(content: Content, state: State, me: string, now: number): V
   const stages = content.stages.map((stage): StageView => {
     const opensAt = instant(content.zone, stage.date, stage.opens);
     if (now < opensAt)
-      return { n: stage.n, date: stage.date, place: '', opensAt, state: 'locked', challenges: [] };
+      return { n: stage.n, date: stage.date, opensAt, state: 'locked', challenges: [] };
     return {
       n: stage.n,
       date: stage.date,
-      place: stage.place,
       opensAt,
       state: now < instant(content.zone, stage.date, stage.closes) ? 'open' : 'over',
       challenges: runs.filter((run) => run.stage === stage.n).map((run) => look.challenge(run)),
@@ -257,11 +234,12 @@ export function view(content: Content, state: State, me: string, now: number): V
     me,
     host,
     players: content.players.map(({ key, name, wear = [] }) => ({ key, name, wear })),
+    menu: content.menu,
     stages,
     current: stages.reduce((last, stage) => (stage.state === 'locked' ? last : stage.n), 0),
     standing,
     owed: owed.map((run) => ({ id: run.def.key, stage: run.stage, title: run.def.title })),
-    counter: counterOf(content, state, me, now),
+    counter: counterOf(content, state, me),
     album: look.album(runs),
     collage: collageOf(content, state, runs, now),
     workshop: host ? jobsOf(content, state) : null,
@@ -280,16 +258,19 @@ function collageOf(content: Content, state: State, runs: Run[], now: number): Vi
   return { isOpen, line: isOpen ? '' : collage.line };
 }
 
+/** The ones of a series are always there: only the games of a day are worth moving. */
 function jobsOf(content: Content, state: State): Job[] {
   return content.stages.flatMap((stage) =>
-    stage.challenges.map((def) => ({
-      id: def.key,
-      title: def.title,
-      stage: state.moved[def.key] ?? stage.n,
-      skipped: state.skipped.includes(def.key),
-      closed: state.closed.includes(def.key),
-      votes: def.vote !== undefined || def.sealed !== undefined,
-    })),
+    stage.challenges
+      .filter((def) => !def.series)
+      .map((def) => ({
+        id: def.key,
+        title: def.title,
+        stage: state.moved[def.key] ?? stage.n,
+        skipped: state.skipped.includes(def.key),
+        closed: state.closed.includes(def.key),
+        votes: def.vote !== undefined || def.sealed !== undefined,
+      })),
   );
 }
 
@@ -316,12 +297,11 @@ class Lookout {
       id: def.key,
       state: phase,
       title: phase === 'waiting' ? [] : def.title,
+      how: '',
       line: '',
       scene: null,
-      icon: null,
-      series: null,
+      series: def.series ?? null,
       model: null,
-      how: null,
       opensAt: run.opens,
       votesAt: def.vote ? run.votes : null,
       closesAt: run.closes,
@@ -336,20 +316,13 @@ class Lookout {
       outcome: null,
     };
     if (phase === 'waiting') return closed;
-    const series = this.content.series?.find((one) => one.key === def.series);
-    const known: Challenge = {
-      ...closed,
-      icon: def.icon ?? series?.icon ?? null,
-      series: series ? { key: series.key, title: series.title } : null,
-    };
-    if (isGated(run, this.owed)) return { ...known, state: 'gated' };
-    if (phase === 'sealed') return { ...known, line: def.line, scene: def.scene ?? null };
+    if (isGated(run, this.owed)) return { ...closed, state: 'gated' };
+    const known = { ...closed, how: def.how ?? '', scene: def.scene ?? null };
+    if (phase === 'sealed') return known;
     return {
       ...known,
-      line: def.line,
-      scene: def.scene ?? null,
+      line: def.line ?? '',
       model: def.model ?? null,
-      how: howOf(def.how),
       players: audienceOf(this.content, def),
       card: this.card(def),
       slots: this.slots(def, phase),
@@ -393,14 +366,11 @@ class Lookout {
         const done = this.state.ticks[def.key]?.[this.me] ?? [];
         return {
           title: def.deal.title,
-          note: hand.note,
-          noteTitle: def.deal.noteTitle,
           items: hand.items?.map((text, i) => ({ text, done: done.includes(i) })),
-          itemsTitle: def.deal.itemsTitle,
         };
       }
       case 'ring':
-        return { title: def.deal.title, note: def.deal.note, target: hand.target };
+        return { title: def.deal.title, target: hand.target };
       case 'one':
         return { title: def.deal.title, note: hand.chosen ? def.deal.yes : def.deal.no };
       case 'card':
@@ -658,11 +628,9 @@ class Lookout {
       mine,
       media: entry.media,
       seconds: entry.seconds ?? null,
-      people: anonymous && !mine ? [] : entry.people,
       at: anonymous && !mine ? 0 : entry.at,
       caption: isShown ? (this.state.hands[def.key]?.[entry.by]?.caption ?? null) : null,
-      remark: entry.remark ?? null,
-      canRemove: mine || entry.people.includes(this.me),
+      title: entry.title ?? null,
       score: def.scores
         ? {
             mine: this.state.scores[entry.id]?.[this.me] ?? null,
@@ -674,39 +642,17 @@ class Lookout {
   }
 }
 
-const howOf = (how: How): HowView => ({
-  roles: Object.entries(how.roles ?? {}).map(([player, text]) => ({ player, text })),
-  steps: how.steps.map((step) =>
-    typeof step === 'string'
-      ? { text: step, do: null, button: null }
-      : { text: step.text, do: step.do, button: step.button ?? null },
-  ),
-  ends: how.ends,
-  wins: how.wins ?? null,
-});
-
-function counterOf(content: Content, state: State, me: string, now: number): CounterView | null {
+function counterOf(content: Content, state: State, me: string): CounterView | null {
   const def = content.counter;
   if (!def) return null;
-  const day = livedDay(content.zone, now);
-  const today = state.taps.filter((tap) => livedDay(content.zone, tap.at) === day).length;
-  const by: Record<string, number> = {};
-  for (const tap of state.taps) by[tap.by] = (by[tap.by] ?? 0) + 1;
+  const total = Object.values(state.taps).reduce((sum, one) => sum + one, 0);
   return {
     title: def.title,
     button: def.button,
     about: def.about,
-    subject: def.subject,
-    total: state.taps.length,
-    today,
-    limit: def.limit,
+    total,
     canTap: me !== def.subject,
-    line:
-      today >= def.limit
-        ? def.full
-        : today > 0
-          ? def.lines[(state.taps.length - 1) % def.lines.length]
-          : '',
-    by,
+    line: total > 0 ? def.lines[(total - 1) % def.lines.length] : '',
+    by: state.taps,
   };
 }

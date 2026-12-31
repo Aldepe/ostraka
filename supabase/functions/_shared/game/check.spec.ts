@@ -14,34 +14,20 @@ describe('the content', () => {
   it('of the sample is right', () => {
     expect(check(sample)).toEqual([]);
   });
-  it('has to explain every challenge', () => {
-    expect(check(withOne({ how: { steps: [], ends: '' } }, 'letter'))).toEqual([
-      'letter: it does not explain how it is played and when it ends',
-      'letter: no step says when to do letter',
+  it('has to say what has to be done, unless there is a picture to copy', () => {
+    expect(check(withOne({ how: undefined }, 'words'))).toEqual([
+      'words: it does not say what has to be done',
+    ]);
+    expect(check(withOne({ how: undefined }, 'statues1'))).toEqual([]);
+  });
+  it('has to say it in a few words', () => {
+    expect(check(withOne({ how: 'x'.repeat(111) }, 'words'))).toEqual([
+      'words: nobody is going to read 111 letters, and 110 are enough',
     ]);
   });
   it('always asks for a file', () => {
     expect(check(withOne({ slots: [] }, 'words'))).toEqual([
       'words: it asks for no photo and no video',
-      'words: a step asks for tell and there is nothing to do it with',
-    ]);
-  });
-  it('says in its steps when to do everything that can be done', () => {
-    const steps = [{ text: 'Look.', do: 'read' }, 'Find a door.'];
-    expect(check(withOne({ how: { steps, ends: 'Soon.' } }, 'doors'))).toEqual([
-      'doors: the step to read does not say what is in its button',
-      'doors: no step says when to do door',
-      'doors: no step says when to do vote',
-    ]);
-  });
-  it('does not belong to a series that does not exist', () => {
-    expect(check(withOne({ series: 'songs' }, 'letter'))).toEqual([
-      'letter: the series songs does not exist',
-    ]);
-  });
-  it('opens the picture of the trip with a challenge that exists', () => {
-    expect(check({ ...sample, collage: { after: 'nothing', line: '' } })).toEqual([
-      'collage: the challenge that opens it does not exist',
     ]);
   });
   it('needs enough cards for everybody', () => {
@@ -54,5 +40,14 @@ describe('the content', () => {
     expect(
       check(withOne({ papers: [{ key: 'p', title: 'P', needs: 'nothing', body: [] }] }, 'parcel')),
     ).toContain('parcel: the paper p waits for a slot that does not exist');
+  });
+  it('has no button that goes nowhere', () => {
+    const menu = [{ ...sample.menu[0], to: 'songs' }];
+    expect(check({ ...sample, menu })).toEqual(['menu: the button CLEO AND DAN goes nowhere']);
+  });
+  it('opens the picture of the trip with a challenge that exists', () => {
+    expect(check({ ...sample, collage: { after: 'nothing', line: '' } })).toEqual([
+      'collage: the challenge that opens it does not exist',
+    ]);
   });
 });

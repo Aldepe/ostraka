@@ -32,11 +32,11 @@ const css = String(read('styles.css')).replace(
   (_, name) => `url(data:font/woff2;base64,${read(name).toString('base64')})`,
 );
 const { default: content } = await load(values.content);
-const { pictures, videos } = await load(values.pictures);
+const { pictures, videos, titles } = await load(values.pictures);
 // A closing tag inside a string would end the script before its time.
 const inside = (text) => text.replaceAll('</', '<\\/');
 const own = content
-  ? `<script>globalThis.ostraka=${inside(JSON.stringify({ content, pictures, videos }))}</script>`
+  ? `<script>globalThis.ostraka=${inside(JSON.stringify({ content, pictures, videos, titles }))}</script>`
   : '';
 
 const page = String(read('index.html'))

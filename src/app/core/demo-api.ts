@@ -7,7 +7,7 @@ import { emptyState, type State } from '@game/state';
 import { view, type View } from '@game/view';
 import { strokesOf, toPath } from '../draw/letters';
 import { Api, NotAllowed, type Ready, type Size } from './api';
-import { demoContent, demoPictures, demoVideos } from './demo-content';
+import { demoContent, demoPictures, demoTitles, demoVideos } from './demo-content';
 
 /** The whole game inside the page, with the same rules as the server. The other players are played by it. */
 @Injectable()
@@ -15,9 +15,10 @@ export class DemoApi extends Api {
   readonly isIn = signal(true);
   readonly content = demoContent;
   readonly player = signal(this.content.players[0].key);
-  readonly now = signal(this.at(1, '18:00'));
+  /** How far this clock is from the one of the wall. It runs as any other. */
+  private readonly ahead = signal(this.at(1, '18:00') - Date.now());
   readonly day = computed(() => {
-    const now = this.now();
+    const now = Date.now() + this.ahead();
     return this.content.stages.reduce(
       (last, stage) =>
         instant(this.content.zone, stage.date, stage.opens) <= now ? stage.n : last,
@@ -80,13 +81,13 @@ export class DemoApi extends Api {
   /** Goes to a day, leaving the ones before it played and voted. */
   go(day: number, time = '18:00'): void {
     for (const stage of this.content.stages.filter((one) => one.n < day)) this.finish(stage.n);
-    this.now.set(this.at(day, time));
+    this.setNow(this.at(day, time));
     this.tell();
   }
 
   /** The next morning, with whatever was left without voting. */
   tomorrow(): void {
-    this.now.set(this.at(Math.min(this.day() + 1, this.content.stages.length), '09:00'));
+    this.setNow(this.at(Math.min(this.day() + 1, this.content.stages.length), '09:00'));
     this.tell();
   }
 
@@ -100,7 +101,7 @@ export class DemoApi extends Api {
   toVote(): void {
     const day = this.day();
     this.deliver(day, () => true);
-    this.now.set(Math.max(this.now(), this.at(day, '23:00')));
+    this.setNow(Math.max(this.now(), this.at(day, '23:00')));
     this.tell();
   }
 
@@ -122,13 +123,13 @@ export class DemoApi extends Api {
   restart(): Promise<View> {
     this.state = emptyState();
     this.files.clear();
-    this.now.set(this.at(1, '18:00'));
+    this.setNow(this.at(1, '18:00'));
     this.tell();
     return this.view();
   }
 
   setClock(day: number, time: string): Promise<View> {
-    this.now.set(this.at(day, time));
+    this.setNow(this.at(day, time));
     return this.view();
   }
 
@@ -157,6 +158,14 @@ export class DemoApi extends Api {
     return instant(this.content.zone, stage.date, time);
   }
 
+  now(): number {
+    return Date.now() + this.ahead();
+  }
+
+  private setNow(at: number) {
+    this.ahead.set(at - Date.now());
+  }
+
   private tell() {
     for (const listener of this.listeners) listener();
   }
@@ -176,9 +185,9 @@ export class DemoApi extends Api {
   }
 
   private finish(day: number) {
-    this.now.set(this.at(day, '20:00'));
+    this.setNow(this.at(day, '20:00'));
     this.deliver(day, () => true);
-    this.now.set(this.at(day, '23:30'));
+    this.setNow(this.at(day, '23:30'));
     this.vote(day, () => true);
   }
 
@@ -195,7 +204,8 @@ export class DemoApi extends Api {
           id: `demo-${crypto.randomUUID()}`,
           media: slot.media,
           ext: slot.media === 'photo' ? 'jpg' : 'mp4',
-          people: [],
+          // Somebody writes something under one of every two.
+          title: this.made % 2 ? demoTitles[this.made % demoTitles.length] : undefined,
         };
         this.attempt(by, { do: 'deliver', slot: slot.id, entry });
       }

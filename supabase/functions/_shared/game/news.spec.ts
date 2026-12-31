@@ -46,6 +46,7 @@ describe('what is worth telling', () => {
       votes: [],
       isStory: false,
       games: ['ODD WORDS'],
+      letters: [],
       day: 1,
     });
   });
@@ -92,9 +93,37 @@ describe('what is worth telling', () => {
       votes: ['A DOOR LIKE YOU'],
       isStory: false,
       games: ['THE QUESTION'],
+      letters: [],
       // Without that vote there is no new game.
       day: 2,
     });
+  });
+
+  it('is a letter that can be opened, at noon and to whoever wrote one', () => {
+    const entry = { id: 'file-letter', media: 'video' as const, ext: 'mp4' };
+    const trip = new Trip().do(at(4, '12:00'), 'ada', {
+      do: 'skip',
+      challenge: 'parcel',
+      on: true,
+    });
+    trip.do(at(5, '12:00'), 'ada', {
+      do: 'deliver',
+      slot: 'letter/letter/ada',
+      entry,
+    });
+    const noon = Date.parse('2028-03-01T10:00:00Z');
+    expect(trip.news(Date.parse('2028-03-01T08:30:00Z'))).toBeUndefined();
+    expect(trip.news(noon)).toEqual({
+      player: 'ada',
+      ids: ['open/letter/5'],
+      votes: [],
+      isStory: false,
+      games: [],
+      letters: ['THE LETTER'],
+      day: 5,
+    });
+    expect(trip.news(noon, 'ben')).toBeUndefined();
+    expect(trip.news(noon + 4 * 86_400_000)).toBeUndefined();
   });
 
   it('follows the changes of plans', () => {

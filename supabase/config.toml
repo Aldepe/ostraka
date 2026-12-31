@@ -1,0 +1,17 @@
+project_id = "ostraka"
+
+[api]
+enabled = true
+schemas = ["public"]
+
+[db]
+major_version = 17
+
+# The function checks who is calling by itself, because entering with a link happens before having a session.
+[functions.game]
+verify_jwt = false
+
+[auth]
+site_url = "http://localhost:4220"
+# People come in with a personal link. Nobody can make an account.
+enable_signup = false
